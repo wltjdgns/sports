@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>마법 학교 운동회 - 광고 없는 픽셀 미니 스포츠 네 종목</title>
+    <meta name="description" content="광고 없이 즐기는 픽셀 미니 스포츠 네 종목. 해 질 녘 마법 학교 운동회에서 미니골프, 승부차기, 농구 슛, 야구 타격을 한 판씩 짧게 즐기세요.">
+    <link rel="canonical" href="https://jikeho.com/sports/">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://jikeho.com/sports/">
+    <meta property="og:title" content="마법 학교 운동회 - 광고 없는 픽셀 미니 스포츠">
+    <meta property="og:description" content="미니골프, 승부차기, 농구 슛, 야구 타격. 마법 학교 운동장에서 한 판씩 즐기는 광고 없는 픽셀 게임.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="tokens.css?v=1">
+    <style>
+        html, body, #root { margin: 0; height: 100%; height: 100dvh; }
+        body { background: var(--paper); overscroll-behavior: none; }
+        .sh-pop { animation: sh-pop 1.1s ease-out forwards; }
+        @keyframes sh-pop {
+            0% { opacity: 0; transform: translate(-50%, -60%) scale(0.8); }
+            15% { opacity: 1; transform: translate(-50%, -100%) scale(1.12); }
+            70% { opacity: 1; transform: translate(-50%, -170%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -210%) scale(1); }
+        }
+        @media (prefers-reduced-motion: reduce) { .sh-pop { animation: none; } }
+    </style>
+</head>
+<body>
+    <div style="display:none;">
+        <h1>마법 학교 운동회 - 광고 없는 무료 픽셀 미니 스포츠</h1>
+        <p>해 질 녘 마법 학교의 운동회 날, 망토를 입은 학생들이 운동장에서 짧은 경기 네 가지를 겨룹니다. 한 판은 1분 남짓이고 광고가 없습니다.</p>
+        <h2>종목</h2>
+        <ul>
+            <li><strong>미니골프:</strong> 성 앞 잔디밭의 아홉 홀. 화면을 누른 채 뒤로 끌었다 놓아 공을 칩니다. 모래, 연못, 비탈, 움직이는 마법 문을 피해 적은 타수로 돕니다.</li>
+            <li><strong>승부차기:</strong> 안뜰 골대 앞에서 열 번 찹니다. 위로 쓸어 올리는 방향과 길이로 방향·높이·힘을 정하고, 휘게 쓸면 공이 휩니다. 연속으로 넣을수록 골키퍼가 잘 막습니다.</li>
+            <li><strong>농구 슛:</strong> 탑 벽에 걸린 골대에 60초 동안 슛을 던집니다. 당겼다 놓아 던지고, 깔끔하게 넣으면 1점 더, 연속으로 넣으면 점수가 배로 늘어납니다.</li>
+            <li><strong>야구 타격:</strong> 공 20개를 칩니다. 던지기 전 투수 손의 빛깔로 직구, 느린 공, 커브를 알아보고 알맞은 때에 눌러 휘두르면 안타, 2루타, 홈런이 됩니다.</li>
+            <li><strong>코인:</strong> 한 판을 마치면 성적에 따라 코인을 받고, 종목마다 한 판에 한 번 도움을 살 수 있습니다. 도움을 쓴 판은 최고 기록에 남지 않습니다.</li>
+        </ul>
+    </div>
+    <div id="root"></div>
+    <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore-compat.js"></script>
+    <script src="core/sport-kit.js?v=1"></script>
+    <script src="core/golf-physics.js?v=1"></script>
+    <script src="core/golf-holes.js?v=1"></script>
+    <script src="core/kick-rules.js?v=1"></script>
+    <script src="core/hoop-physics.js?v=1"></script>
+    <script src="core/bat-rules.js?v=1"></script>
+    <script src="core/progress.js?v=1"></script>
+    <script src="core/coin-rules.js?v=3"></script>
+    <script src="firebase.js?v=1"></script>
+    <script src="coins.js?v=1"></script>
+    <script src="hub.js?v=2"></script>
+    <script src="progress-store.js?v=1"></script>
+    <script type="text/babel" src="components/pixel-world.jsx?v=1"></script>
+    <script type="text/babel" src="components/screens-main.jsx?v=1"></script>
+    <script type="text/babel" src="components/sport-shell.jsx?v=1"></script>
+    <script type="text/babel" src="components/sport-golf.jsx?v=1"></script>
+    <script type="text/babel" src="components/sport-kick.jsx?v=1"></script>
+    <script type="text/babel" src="components/sport-hoop.jsx?v=1"></script>
+    <script type="text/babel" src="components/sport-bat.jsx?v=1"></script>
+    <script type="text/babel" src="components/screens-result.jsx?v=1"></script>
+    <script type="text/babel" src="app.jsx?v=1"></script>
+</body>
+</html>

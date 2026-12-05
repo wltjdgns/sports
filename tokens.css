@@ -1,0 +1,129 @@
+/* 마법 학교 운동회 — 해 질 녘 마법 학교, 양피지색 화면, 학생 색 여섯 가지와 색마다 다른 장식 */
+
+:root {
+  --paper:       #F3EAD5;
+  --paper-warm:  #FBF6EA;
+  --paper-dark:  #E6D8B6;
+  --hairline:    #CDBB92;
+
+  --ink:         #22203E;
+  --ink-soft:    #413C62;
+  --ink-mute:    #5E587B;
+
+  --accent:      #3D3688;
+  --accent-ink:  #FFF9EA;
+  --good:        #1E7A47;
+  --danger:      #B5342C;
+  --coin:        #D9A43A;
+  --label-bg:    #22203E;
+  --label-ink:   #FFF9EA;
+
+  /* 픽셀 아트 장면: 해 질 녘 마법 학교 운동장 */
+  --outline:      #2A2340;
+  --white:        #FFFBEF;
+  --sparkle:      #FFF7D1;
+  --shadow:       rgba(30, 24, 52, 0.28);
+  --sky:          #262452;
+  --sky-mid:      #3B3470;
+  --sky-low:      #6B4D84;
+  --star:         #FFE7A3;
+  --moon:         #FFF1C9;
+  --stone:        #8D86A8;
+  --stone-dark:   #6C6589;
+  --stone-light:  #ADA6C6;
+  --stone-deep:   #4C4566;
+  --roof:         #3E3560;
+  --banner:       #3A3A86;
+  --gold:         #E8B84A;
+  --gold-dark:    #B5832B;
+  --lantern:      #FFC95A;
+  --glow:         rgba(255, 201, 90, 0.22);
+  --cobble:       #7B7394;
+  --cobble-dark:  #5E5777;
+  --cobble-light: #968EAE;
+  --walk:         #C9BCA4;
+  --walk-line:    #A89A82;
+  --moss:         #8CA46C;
+  --rune:         #86D8E6;
+  --rune-dark:    #4A9DB5;
+  --rune-glow:    rgba(134, 216, 230, 0.28);
+  --lawn:         #44614F;
+  --lawn-dark:    #36503F;
+  --lawn-light:   #5C7C63;
+  --fairway:      #557F5A;
+  --fairway-light:#61906A;
+  --flower:       #F3E1A0;
+  --hedge:        #3F6B45;
+  --hedge-dark:   #2E5236;
+  --hedge-light:  #5E8C5A;
+  --wood:         #9A6A45;
+  --wood-dark:    #6B4830;
+  --wood-light:   #C08B5C;
+  --iron:         #45405C;
+  --iron-light:   #6D6789;
+  --brew:         #9FE7B4;
+  --brew-dark:    #5FBF8A;
+  --book-1:       #8A4256;
+  --book-2:       #3F5D8A;
+  --book-3:       #6F7A3E;
+  --page:         #F2E6C6;
+  --puff:         #B8B3C7;
+  --puff-dark:    #8C86A0;
+  --sand:         #E2CC92;
+  --sand-dark:    #C4A86C;
+  --water:        #3F78B8;
+  --water-dark:   #2E5C93;
+  --water-light:  #8CC0E8;
+  --dirt:         #B48659;
+  --dirt-dark:    #8E6440;
+  --chalk:        #F6F0E0;
+  --net:          #E9E3D3;
+  --hoop-ball:    #E07938;
+  --hoop-ball-dark: #8F4420;
+  --hoop-ball-light: #F4A672;
+  --stitch:       #C23B3B;
+  --bat-wood:     #D7A266;
+  --bat-dark:     #9A6A45;
+  --cat:          #2B2738;
+  --cat-light:    #4A4560;
+
+  /* 학생 */
+  --skin:        #FFD9B4;
+  --blush:       #F59F94;
+  --mouth:       #B5525A;
+  --hair:        #5A3A2C;
+  --hair-light:  #7A5240;
+  --robe:        #36314F;
+  --robe-light:  #4E4870;
+  --shoe:        #5A4536;
+  --owl:         #A07A52;
+  --owl-light:   #EBD8B2;
+  --keeper-robe:       #6E3654;
+  --keeper-robe-light: #8E4C6E;
+
+  /* 학생 색 1~6: 목도리·옷단·모자 띠 (장식: 굽은 고깔모자, 넓은 챙 모자, 별 달린 두건, 깃털 모자, 머리 위 부엉이, 초승달 핀과 옆으로 묶은 머리). 내 학생은 2번, 골키퍼는 4번 장식에 자주색 망토 */
+  --trim-1: #F25C54;
+  --trim-2: #F7A02D;
+  --trim-3: #34C48E;
+  --trim-4: #42A0F5;
+  --trim-5: #A764F2;
+  --trim-6: #F473B9;
+
+  --font-display: "IBM Plex Sans KR", "Pretendard", sans-serif;
+  --font-body:    "IBM Plex Sans KR", "Pretendard", sans-serif;
+  --font-num:     "IBM Plex Sans KR", "Pretendard", sans-serif;
+
+  /* 게임 허브 목록(hub.js) — 이 게임 색을 가리키는 --hub-* 변수, 새 색은 두지 않는다 */
+  --hub-backdrop:    color-mix(in srgb, var(--ink) 40%, transparent);
+  --hub-surface:     var(--paper-warm);
+  --hub-surface-alt: var(--paper);
+  --hub-text:        var(--ink);
+  --hub-text-mute:   var(--ink-mute);
+  --hub-line:        var(--hairline);
+  --hub-accent:      var(--accent);
+  --hub-accent-text: var(--accent-ink);
+  --hub-button-bg:   var(--paper);
+  --hub-button-text: var(--ink);
+  --hub-radius:      12px;
+  --hub-font:        var(--font-body);
+}
