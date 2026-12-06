@@ -82,7 +82,7 @@ function MS_Title() {
   return (
     <div style={{ textAlign: 'center' }}>
       <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 32, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--ink)', margin: 0 }}>마법 학교 운동회</h1>
-      <p style={{ ...MS_note, marginTop: 6 }}>광고 없이 한 판</p>
+      <p style={{ ...MS_note, marginTop: 6 }}>중간 광고 없이 한 판</p>
     </div>
   );
 }
@@ -277,6 +277,7 @@ function MainScreen({ user, offline = false, store, onStart, onLogin, onLogout, 
         )}
         {(!store.persistent || !Coins.persistent()) && !store.loading && !store.loadFailed && <p data-note="login" style={MS_note}>로그인하면 기록과 코인이 저장됩니다</p>}
       </div>
+      <AdSlot place="main" style={{ marginTop: 12 }} />
     </ScreenPage>
   );
 }

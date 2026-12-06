@@ -40,6 +40,7 @@ function ResultScreen({ result, store, offline = false, onAgain, onSport, onMain
         </div>
       )}
       <PrimaryButton variant="ghost" onClick={onMain}>메인으로</PrimaryButton>
+      <AdSlot place="result" style={{ marginTop: 12 }} />
     </ScreenPage>
   );
 }
