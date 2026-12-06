@@ -25,6 +25,7 @@ function App() {
   }, [user && user.uid, user && user.guest]);
 
   const playing = screen === 'game';
+  React.useEffect(() => { GameHub.setPlaying(playing); }, [playing]);
   React.useEffect(() => {
     if (!playing) return;
     const confirmLeave = e => { e.preventDefault(); e.returnValue = ''; };
