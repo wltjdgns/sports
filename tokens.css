@@ -1,4 +1,4 @@
-/* 마법 학교 운동회 — 해 질 녘 마법 학교, 양피지색 화면, 학생 색 여섯 가지와 색마다 다른 장식 */
+/* 마법 학교 운동회 — 해 질 녘 마법 학교, 양피지색 화면(밝은 테마)·밤 서재 남색 화면(어두운 테마), 학생 색 여섯 가지와 색마다 다른 장식 */
 
 :root {
   --paper:       #F3EAD5;
@@ -126,4 +126,26 @@
   --hub-button-text: var(--ink);
   --hub-radius:      12px;
   --hub-font:        var(--font-body);
+}
+
+/* 어두운 테마: 밤의 서재 — 남색 바탕, 양피지색 글자, 연보라 강조. 픽셀 장면은 두 테마 모두 해 질 녘 그대로 */
+[data-theme="dark"] {
+  --paper:       #1B1934;
+  --paper-warm:  #252244;
+  --paper-dark:  #131129;
+  --hairline:    #4A4475;
+
+  --ink:         #F3EAD5;
+  --ink-soft:    #D9CFB8;
+  --ink-mute:    #ADA48F;
+
+  --accent:      #B3A9F7;
+  --accent-ink:  #1B1934;
+  --good:        #6FD49A;
+  --danger:      #FF8F80;
+  --coin:        #E8B84A;
+  --label-bg:    #34306A;
+  --label-ink:   #FFF9EA;
+
+  --hub-backdrop: color-mix(in srgb, var(--paper-dark) 70%, transparent);
 }

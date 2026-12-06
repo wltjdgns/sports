@@ -260,7 +260,7 @@ function GameShell({ sport, seed, onFinish, onQuit }) {
       {(hint || note) && (
         <div data-hint style={{ position: 'absolute', left: 0, right: 0, bottom: 8, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '0 12px', pointerEvents: 'none' }}>
           {hint && <p style={SH_toast}>{hint}</p>}
-          {note && <p data-note="coin-failed" style={{ ...SH_toast, background: 'var(--danger)' }}>{note}</p>}
+          {note && <p data-note="coin-failed" style={{ ...SH_toast, background: 'var(--danger)', color: 'var(--paper)' }}>{note}</p>}
         </div>
       )}
     </div>
