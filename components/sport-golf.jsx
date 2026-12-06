@@ -215,7 +215,7 @@ const GOLF_SPORT = {
   resultLines: r => [['파', `${r.par}`], ['파 대비', GF_rel(r.score - r.par)], ['홀마다', r.cards.join(' ')]],
   scoreText: r => `${r.score}타`,
   bestText: v => (v == null ? '-' : `${v}타`),
-  howto: '화면을 누른 채 뒤로 끌었다 놓아 공을 칩니다. 아홉 홀을 적은 타수로 돌면 이깁니다. 모래는 공을 붙잡고, 물에 빠지면 1타를 더하고 친 자리로 돌아가며, 비탈은 공을 휘게 합니다. 마법 문은 공이 구르는 동안에만 움직입니다.',
+  howto: '누른 채 뒤로 끌었다 놓아 쳐요. 아홉 홀을 적은 타수로 돌아요.',
   // main-screen booth: a ball rolling into the cup on a tiny green, looping
   preview(ctx, S, t, w, h) {
     const C = S.C;

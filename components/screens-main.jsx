@@ -81,8 +81,8 @@ const claimDailyCoins = () => coinStatus(Coins.claimDaily());
 function MS_Title() {
   return (
     <div style={{ textAlign: 'center' }}>
-      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 32, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--ink)', margin: 0 }}>마법 학교 운동회</h1>
-      <p style={{ ...MS_note, marginTop: 6 }}>중간 광고 없이 한 판</p>
+      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 32, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--ink)', margin: 0 }}>마법 운동회</h1>
+      <p style={{ ...MS_note, marginTop: 6 }}>골프, 승부차기, 농구, 야구 한 판씩</p>
     </div>
   );
 }
@@ -170,6 +170,18 @@ function MS_Booth({ sport, entry, onStart, disabled }) {
   );
 }
 
+// one how-to line per sport, next to that sport's own pixel preview drawn small
+function MS_HowToRow({ sport }) {
+  return (
+    <div data-howto-sport={sport.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ width: 128, flexShrink: 0, borderRadius: 8, overflow: 'hidden' }}>
+        <PixelArt w={64} h={42} draw={sport.preview} label={`${sport.name} 그림`} maxScale={2} />
+      </div>
+      <p style={{ margin: 0 }}><strong style={{ color: 'var(--ink)' }}>{sport.name}</strong> {sport.howto}</p>
+    </div>
+  );
+}
+
 function MS_NicknameSetup({ user, onNickname, onLogout }) {
   const [name, setName] = React.useState('');
   const [error, setError] = React.useState('');
@@ -216,10 +228,10 @@ function StoreNotes({ store, offline }) {
   );
 }
 
-function MainScreen({ user, offline = false, store, onStart, onLogin, onLogout, onGuest, onNickname }) {
+function MainScreen({ user, offline = false, store, onStart, onLogin, onLogout, onGuest, onNickname, howtoOpen = false }) {
   const [askName, setAskName] = React.useState(false);
   const [guestName, setGuestName] = React.useState('');
-  const [howto, setHowto] = React.useState(false);
+  const [howto, setHowto] = React.useState(howtoOpen);
 
   if (user && !user.guest && !user.name) return <MS_NicknameSetup user={user} onNickname={onNickname} onLogout={onLogout} />;
 
@@ -245,10 +257,10 @@ function MainScreen({ user, offline = false, store, onStart, onLogin, onLogout, 
       <StoreNotes store={store} offline={offline} />
       <PrimaryButton variant="ghost" onClick={() => setHowto(x => !x)}>{howto ? '하는 법 접기' : '하는 법'}</PrimaryButton>
       {howto && (
-        <ul data-howto style={{ ...MS_card, margin: 0, padding: '12px 16px 12px 30px', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 14, lineHeight: 1.55, color: 'var(--ink-soft)' }}>
-          {SportsProgress.SPORTS.map(id => <li key={id}><strong style={{ color: 'var(--ink)' }}>{SPORTS[id].name}</strong> {SPORTS[id].howto}</li>)}
-          <li>한 판을 마치면 성적에 따라 코인 1~8개를 받고, 그날 첫 판에는 20개를 더 받습니다. 종목마다 한 판에 한 번 코인 15개로 도움을 쓸 수 있고, 도움을 쓴 판은 최고 기록에 남지 않습니다.</li>
-        </ul>
+        <div data-howto style={{ ...MS_card, padding: 12, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 14, lineHeight: 1.5, color: 'var(--ink-soft)', wordBreak: 'keep-all' }}>
+          {SportsProgress.SPORTS.map(id => <MS_HowToRow key={id} sport={SPORTS[id]} />)}
+          <p style={{ margin: 0 }}>판을 마치면 성적만큼 코인을 받아요. 도움을 쓴 판은 최고 기록에 남지 않아요.</p>
+        </div>
       )}
 
       <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 12 }}>

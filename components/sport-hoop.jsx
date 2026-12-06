@@ -124,7 +124,7 @@ const HOOP_SPORT = {
   resultLines: r => [['성공', `${r.makes} / ${r.shots}`], ['깔끔하게 넣은 슛', `${r.swishes}`], ['가장 긴 연속', `${r.best}`]],
   scoreText: r => `${r.score}점`,
   bestText: v => (v == null ? '-' : `${v}점`),
-  howto: '화면을 누른 채 뒤로 끌었다 놓아 던집니다. 앞쪽 점선이 처음 날아갈 길을 보여 줍니다. 60초 동안 한 골 2점, 림과 백보드에 닿지 않고 들어가면 1점 더, 네 골 연속부터 점수가 두 배, 여덟 골 연속부터 세 배입니다. 세 골마다 골대가 다른 높이와 거리로 옮겨 갑니다.',
+  howto: '누른 채 뒤로 끌었다 놓아 던져요. 60초 동안 많이 넣어요.',
   preview(ctx, S, t, w, h) {
     const C = S.C, u = (t % 2.4) / 1.2;
     PW_rect(ctx, C.sky, 0, 0, w, h);

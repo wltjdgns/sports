@@ -141,7 +141,7 @@ const KICK_SPORT = {
   resultLines: r => [['골', `${r.goals} / ${r.kicks}`], ['가장 긴 연속 골', `${r.best}`]],
   scoreText: r => `${r.score}점`,
   bestText: v => (v == null ? '-' : `${v}점`),
-  howto: '공에서 골대 쪽으로 쓸어 올려 찹니다. 옆으로 기울이면 방향, 길게 쓸수록 높고 빠릅니다. 활처럼 휘게 쓸면 공이 휘어 골키퍼를 속입니다. 열 번 차서 골 100점, 구석 50점, 연속 골마다 20점씩 더합니다. 연속 골이 쌓이면 골키퍼가 점점 잘 막습니다.',
+  howto: '공에서 골대 쪽으로 쓸어 올려 차요. 휘게 쓸면 공이 휘어요.',
   preview(ctx, S, t, w, h) {
     const C = S.C, u = (t % 2.6) / 1.1;
     PW_rect(ctx, C.stone, 0, 0, w, 20);

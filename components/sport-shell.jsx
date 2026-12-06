@@ -268,7 +268,7 @@ function GameShell({ sport, seed, onFinish, onQuit }) {
   const help = <SH_HelpButton label={sport.helpLabel} price={price} disabled={helpOff} onClick={buyHelp} />;
 
   return (
-    <div ref={rootRef} style={{ height: '100%', display: 'flex', flexDirection: 'column', background: 'var(--paper)', fontFamily: 'var(--font-body)', overflow: 'hidden', overscrollBehavior: 'none' }}>
+    <div ref={rootRef} style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', background: 'var(--paper)', fontFamily: 'var(--font-body)', overflow: 'hidden', overscrollBehavior: 'none' }}>
       {!wide && (
         <div style={{ flexShrink: 0, height: 56, width: '100%', maxWidth: 560, margin: '0 auto', boxSizing: 'border-box', padding: '8px 10px 4px', display: 'flex', alignItems: 'center', gap: 6 }}>
           {header}

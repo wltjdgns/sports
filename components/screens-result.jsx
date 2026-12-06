@@ -30,7 +30,7 @@ function ResultScreen({ result, store, offline = false, onAgain, onSport, onMain
         {earned && earned.error && <div style={{ ...RS_LINE, color: 'var(--danger)' }}>코인을 저장하지 못했습니다.</div>}
       </div>
       <StoreNotes store={store} offline={offline} />
-      <PrimaryButton onClick={onAgain} disabled={store.loading}>다시 하기</PrimaryButton>
+      <PrimaryButton onClick={onAgain} disabled={store.loading}>한 판 더</PrimaryButton>
       <PrimaryButton variant="secondary" onClick={() => setOthers(x => !x)}>다른 종목</PrimaryButton>
       {others && (
         <div data-others style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
@@ -39,7 +39,7 @@ function ResultScreen({ result, store, offline = false, onAgain, onSport, onMain
           ))}
         </div>
       )}
-      <PrimaryButton variant="ghost" onClick={onMain}>메인으로</PrimaryButton>
+      <PrimaryButton variant="ghost" onClick={onMain}>처음으로</PrimaryButton>
       <AdSlot place="result" style={{ marginTop: 12 }} />
     </ScreenPage>
   );
