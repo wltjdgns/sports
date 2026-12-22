@@ -26,7 +26,7 @@ function BS_StatRow({ player, stat, funds, onUp }) {
     <div data-stat={stat} style={{ display: 'grid', gridTemplateColumns: '44px minmax(0, 1fr) 28px 92px 48px', alignItems: 'center', gap: 6, minHeight: 48 }}>
       <span style={{ fontSize: 15, fontWeight: 700 }}>{BS_STAT[stat]}</span>
       <span role="img" aria-label={`${BS_STAT[stat]} ${value}`} style={{ height: 10, borderRadius: 5, background: 'var(--paper)', overflow: 'hidden', border: '1px solid var(--hairline)' }}>
-        <span style={{ display: 'block', height: '100%', width: value + '%', background: value >= 80 ? 'var(--coin)' : value >= 60 ? 'var(--accent)' : 'var(--grass-dark)' }} />
+        <span style={{ display: 'block', height: '100%', width: (value / BBClub.MAX_STAT) * 100 + '%', background: value >= 100 ? 'var(--coin)' : value >= 60 ? 'var(--accent)' : 'var(--grass-dark)' }} />
       </span>
       <span data-value style={{ fontSize: 17, fontWeight: 800, textAlign: 'right', ...BS_tnum }}>{value}</span>
       <BS_Button variant="secondary" data-up={stat} disabled={!cost || funds < cost} onClick={() => onUp(1)} aria-label={cost ? `${BS_STAT[stat]} 올리기, 자금 ${cost}` : `${BS_STAT[stat]} 최대`}

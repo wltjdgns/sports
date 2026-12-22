@@ -132,7 +132,7 @@
   const CMDS = ['press', 'pitch', 'relief', 'throw', 'run', 'go', 'back', 'steal', 'bunt'];
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-  const stat = (p, k) => clamp(Number.isFinite(p[k]) ? p[k] : 50, 1, 99);
+  const stat = (p, k) => clamp(Number.isFinite(p[k]) ? p[k] : 50, 1, 150);
   const dist = (a, b) => Math.hypot(a.x - b[0], a.y - b[1]);
   const other = side => (side === 'home' ? 'away' : 'home');
   const live = r => !r.out && !r.scored;
@@ -331,7 +331,8 @@
     const sel = s.sel, P = pitcherOf(s), k = PITCHES[sel.type], f = fatigue(s), hand = P.throws === 'L' ? -1 : 1;
     const sigma = (0.78 - stat(P, 'control') * 0.004) * (1 + 0.7 * f) * (0.35 + 1.3 * sel.err);
     const px = sel.x + sigma * gauss(s), py = sel.y + sigma * gauss(s);
-    const kmh = Math.round((118 + stat(P, 'velo') * 0.36) * k.v * (1 - 0.06 * f));
+    // 154 km/h at 100, then steeper: a 150 arm throws a 180 km/h fastball
+    const ve = stat(P, 'velo'), kmh = Math.round((ve <= 100 ? 118 + ve * 0.36 : 154 + (ve - 100) * 0.52) * k.v * (1 - 0.06 * f));
     const move = 0.6 + stat(P, 'stuff') * 0.008;
     const t1 = s.tick + Math.max(15, Math.round(((RUBBER - 1.6) / ((kmh / 3.6) * 0.94) / DT) * FLIGHT_SLOW));
     s.pitch = { type: sel.type, kmh, t0: s.tick, t1, from: { x: -0.5 * hand, y: RUBBER - 1.6, z: 1.8 }, to: { x: px * ZONE.halfW, z: ZONE.midZ + py * ZONE.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };

@@ -7,7 +7,7 @@
   // Learned with funds only; new players never start with these.
   const EXTRA_PITCHES = ['cutter', 'sinker', 'fork', 'sweeper'], ALL_PITCHES = PITCH_TYPES.concat(EXTRA_PITCHES);
   const INNINGS = [3, 6, 9];
-  const MAX_FUNDS = 9999999;
+  const MAX_FUNDS = 9999999, MAX_STAT = 150;
   const COIN_VALUE = 50;
   const START_FUNDS = 300;
   const GAME_DAYS = 12;
@@ -178,7 +178,7 @@
   function upgradeCost(player, stat) {
     if (!isObj(player) || !upgradableStats(player).includes(stat)) return null;
     const v = player[stat];
-    return v >= 99 ? null : v + Math.round((v * v * Math.sqrt(v)) / 120);
+    return v >= MAX_STAT ? null : v + Math.round((v * v * Math.sqrt(v)) / 120);
   }
   function upgrade(club, playerId, stat) {
     const p = findPlayer(club, playerId);
@@ -387,7 +387,7 @@
     const pos = pitcher ? 'P' : raw.pos;
     if (!name || (!pitcher && !POSITIONS.includes(pos))) return null;
     const p = { id: raw.id, name, number: int(raw.number, 0, 99, 0), bats: raw.bats === 'L' ? 'L' : 'R', throws: raw.throws === 'L' ? 'L' : 'R', pos };
-    for (const s of BAT_STATS.concat(PITCH_STATS)) p[s] = int(raw[s], 1, 99, 1);
+    for (const s of BAT_STATS.concat(PITCH_STATS)) p[s] = int(raw[s], 1, MAX_STAT, 1);
     p.pitches = [];
     if (pitcher) {
       const known = Array.isArray(raw.pitches) ? raw.pitches : [];
@@ -440,7 +440,7 @@
   }
 
   const api = {
-    VERSION, POSITIONS, BAT_STATS, PITCH_STATS, PITCH_TYPES, SURNAMES, GIVEN, GAME_DAYS, COIN_VALUE, RANK_BONUS, REWARD,
+    MAX_STAT, VERSION, POSITIONS, BAT_STATS, PITCH_STATS, PITCH_TYPES, SURNAMES, GIVEN, GAME_DAYS, COIN_VALUE, RANK_BONUS, REWARD,
     newClub, aiTeam, isBlockedName, findPlayer, upgradableStats, upgradeCost, upgrade, EXTRA_PITCHES, ALL_PITCHES, learnablePitches, pitchCost, learnPitch, cheat,
     rename, setNumber, setBats, setClubName, setColors, swapLineup, setStarter, setSettings,
     addCoins, reward, nextGame, playDay, standings, seasonResult, startNextSeason, serialize, deserialize,
