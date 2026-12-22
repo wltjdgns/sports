@@ -4,6 +4,8 @@
   const BAT_STATS = ['contact', 'power', 'eye', 'speed', 'field', 'arm'];
   const PITCH_STATS = ['velo', 'control', 'stuff', 'stamina'];
   const PITCH_TYPES = ['fast', 'slider', 'curve', 'change'];
+  // Learned with funds only; new players never start with these.
+  const EXTRA_PITCHES = ['cutter', 'sinker', 'fork', 'sweeper'], ALL_PITCHES = PITCH_TYPES.concat(EXTRA_PITCHES);
   const INNINGS = [3, 6, 9];
   const MAX_FUNDS = 9999999;
   const COIN_VALUE = 50;
@@ -184,6 +186,23 @@
     if (!cost || club.funds < cost) return false;
     club.funds -= cost;
     p[stat] += 1;
+    return true;
+  }
+
+  const learnablePitches = (player) => (isObj(player) && player.pos === 'P' ? ALL_PITCHES.filter((t) => !player.pitches.includes(t)) : []);
+  // 2000 for the third pitch, 4500 for the fourth, up to 24500 for the eighth.
+  const pitchCost = (player) => (learnablePitches(player).length ? 500 * player.pitches.length * player.pitches.length : null);
+  function learnPitch(club, playerId, type) {
+    const p = findPlayer(club, playerId), cost = p && pitchCost(p);
+    if (!cost || !learnablePitches(p).includes(type) || club.funds < cost) return false;
+    club.funds -= cost;
+    p.pitches.push(type);
+    return true;
+  }
+  // ponytail: developer code in plain sight, remove before PvP opens
+  function cheat(club, code) {
+    if (code !== 'FULLCOUNT-DEV') return false;
+    club.funds = MAX_FUNDS;
     return true;
   }
 
@@ -372,7 +391,7 @@
     p.pitches = [];
     if (pitcher) {
       const known = Array.isArray(raw.pitches) ? raw.pitches : [];
-      const extra = PITCH_TYPES.slice(1);
+      const extra = ALL_PITCHES.slice(1);
       // Keep the saved pitches, then top up so a pitcher always has the fastball and one more.
       p.pitches = ['fast', ...extra.filter((t) => known.includes(t))];
       if (p.pitches.length < 2) p.pitches.push(extra[0]);
@@ -422,7 +441,7 @@
 
   const api = {
     VERSION, POSITIONS, BAT_STATS, PITCH_STATS, PITCH_TYPES, SURNAMES, GIVEN, GAME_DAYS, COIN_VALUE, RANK_BONUS, REWARD,
-    newClub, aiTeam, isBlockedName, findPlayer, upgradableStats, upgradeCost, upgrade,
+    newClub, aiTeam, isBlockedName, findPlayer, upgradableStats, upgradeCost, upgrade, EXTRA_PITCHES, ALL_PITCHES, learnablePitches, pitchCost, learnPitch, cheat,
     rename, setNumber, setBats, setClubName, setColors, swapLineup, setStarter, setSettings,
     addCoins, reward, nextGame, playDay, standings, seasonResult, startNextSeason, serialize, deserialize,
   };

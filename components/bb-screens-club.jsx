@@ -89,6 +89,17 @@ function BS_Player({ club, player, act, onBack }) {
       </div>
       <BS_Msg msg={msg} />
 
+      {pitcher && BBClub.learnablePitches(player).length > 0 && (
+        <div data-learn style={{ ...BS_card, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <span style={BS_label}>새 구종 배우기 · 자금 {BS_num(BBClub.pitchCost(player))}</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            {BBClub.learnablePitches(player).map(t => (
+              <BS_Button key={t} variant="secondary" data-learn-pitch={t} disabled={club.funds < BBClub.pitchCost(player)} onClick={() => { if (act(c => BBClub.learnPitch(c, player.id, t))) say(BS_PITCH[t] + '을(를) 배웠어요.'); else say('자금이 모자라요.', true); }}>{BS_PITCH[t]}</BS_Button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div style={{ ...BS_card, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={edit}>
           <label style={BS_label} htmlFor="bs-name">이름</label>
@@ -340,6 +351,8 @@ function BS_Settings({ club, act, go, onReset }) {
     }
   };
   const box = { ...BS_card, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 };
+  const [code, setCode] = React.useState('');
+  const useCode = () => { if (act(c => BBClub.cheat(c, code.trim()))) { setCode(''); say('자금을 가득 채웠어요.'); } else say('맞지 않는 코드예요.', true); };
 
   return (
     <BS_Page>
@@ -378,6 +391,14 @@ function BS_Settings({ club, act, go, onReset }) {
               {n}개 → 자금 {BS_num(n * BBClub.COIN_VALUE)}
             </BS_Button>
           ))}
+        </div>
+      </div>
+
+      <div data-code style={box}>
+        <label style={BS_label} htmlFor="bs-code">코드 입력</label>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 76px', gap: 8 }}>
+          <input id="bs-code" data-input="code" value={code} maxLength={20} autoComplete="off" onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') useCode(); }} style={BS_input} />
+          <BS_Button variant="secondary" data-action="use-code" onClick={useCode}>확인</BS_Button>
         </div>
       </div>
 

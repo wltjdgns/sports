@@ -1,7 +1,7 @@
 // Canvas drawing for the match. One park geometry (metres, engine coordinates) is painted through two cameras:
 // behind the catcher for pitching and batting, high behind home for a ball in play. The scenery is static, so it
 // is painted once per size into an offscreen canvas; only players, ball and markers are drawn every frame.
-const BD_PITCH_COL = { fast: '#ffffff', slider: '#ffd66b', curve: '#8fd3ff', change: '#b6f09c' };
+const BD_PITCH_COL = { fast: '#ffffff', slider: '#ffd66b', curve: '#8fd3ff', change: '#b6f09c', cutter: '#ffb38a', sinker: '#c9a8ff', fork: '#ff8ad0', sweeper: '#7ef0ff' };
 const BD_SKIN = '#d8a47c';
 const BD_SWING_MS = 260;
 
@@ -96,135 +96,167 @@ function BD_rng(seed) {
   return () => { t = (t + 0x6d2b79f5) | 0; let r = Math.imul(t ^ (t >>> 15), t | 1); r ^= r + Math.imul(r ^ (r >>> 7), r | 61); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
 }
 function BD_stripes(ctx, c) {
-  ctx.fillStyle = 'rgba(255,255,255,0.07)';
+  ctx.fillStyle = 'rgba(255,255,255,0.13)';
   for (let y = -24; y < 130; y += 16) { if (BD_path(ctx, c, [[-140, y, 0], [140, y, 0], [140, y + 8, 0], [-140, y + 8, 0]])) ctx.fill(); }
 }
 
+function BD_cloud(ctx, x, y, s) {
+  const puffs = [[-1.1, 0.1, 0.55], [-0.45, -0.25, 0.75], [0.35, -0.15, 0.65], [1.05, 0.12, 0.5]];
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x - 2 * s, y - 2 * s, 4 * s, 2.42 * s); ctx.clip();
+  for (const [dy, col] of [[0.1, '#cfe6f7'], [0, '#ffffff']]) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    for (const [px, py, r] of puffs) { ctx.moveTo(x + px * s + r * s, y + (py + dy) * s); ctx.arc(x + px * s, y + (py + dy) * s, r * s, 0, Math.PI * 2); }
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Sticker look: flat bright colours, dark outlines, a crowd in rows.
 function BD_park(ctx, c, W, H) {
   const R = BBRules, PI = Math.PI, SIDE = (100 * PI) / 180, D = R.BASES[1][0], rnd = BD_rng(11);
   const hz = c.cy - c.F * Math.tan(c.pitch), ppm = (x, y) => c.F / Math.max(c.near, BD_toCam(c, x, y, 0)[2]);
-  // sky above the horizon, the street outside the park below it
-  ctx.fillStyle = '#28323c';
+  const edge = (pts, wd, col) => { if (BD_path(ctx, c, pts)) { ctx.strokeStyle = col || BD_OUT; ctx.lineWidth = wd; ctx.lineJoin = 'round'; ctx.stroke(); } };
+  const poly = (pts, wd, col) => { ctx.strokeStyle = col || BD_OUT; ctx.lineWidth = wd; ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach((p, i) => { const q = BD_pt(c, p[0], p[1], p[2]); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.stroke(); };
+  ctx.fillStyle = '#2b3558';
   ctx.fillRect(0, 0, W, H);
   if (hz > 0) {
     const sky = ctx.createLinearGradient(0, 0, 0, hz);
-    sky.addColorStop(0, '#4f86c4');
-    sky.addColorStop(0.7, '#a9cdea');
-    sky.addColorStop(1, '#dbe9f2');
+    sky.addColorStop(0, '#2f8fe8');
+    sky.addColorStop(0.65, '#7cc6fb');
+    sky.addColorStop(1, '#d4f0ff');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, hz + 1);
-    for (let i = 0; i < 5; i++) {
-      const x = rnd() * W, y = hz * (0.12 + rnd() * 0.4), w = 60 + rnd() * 120, g = ctx.createRadialGradient(x, y, 0, x, y, w);
-      g.addColorStop(0, 'rgba(255,255,255,0.5)');
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g;
-      ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.28); ctx.translate(-x, -y);
-      ctx.fillRect(x - w, y - w, 2 * w, 2 * w);
-      ctx.restore();
-    }
+    for (let i = 0; i < 6; i++) BD_cloud(ctx, ((i + 0.2 + rnd() * 0.6) / 6) * W, hz * (0.12 + rnd() * 0.45), 16 + rnd() * 26);
   }
-  // light towers stand behind the stands
+  // light towers behind the stands
   for (const deg of [-38, -12, 12, 38]) {
     const a = (deg * PI) / 180, r = BD_edge(a) + 40, x = r * Math.sin(a), y = r * Math.cos(a);
-    const p0 = BD_pt(c, x, y, 0), p1 = BD_pt(c, x, y, 44), k = c.F / p1[2];
-    ctx.strokeStyle = '#59636f';
-    ctx.lineWidth = Math.max(1.5, 0.9 * k);
+    const p0 = BD_pt(c, x, y, 0), p1 = BD_pt(c, x, y, 44), k = c.F / p1[2], w = 14 * k, h = 8 * k;
+    ctx.strokeStyle = BD_OUT;
+    ctx.lineWidth = Math.max(3, 1.5 * k);
     ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
-    const w = 13 * k, h = 7 * k;
-    ctx.fillStyle = '#3f4853';
-    ctx.fillRect(p1[0] - w / 2, p1[1] - h, w, h);
-    ctx.fillStyle = '#f6f3df';
-    for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) ctx.fillRect(p1[0] - w / 2 + (w * (i + 0.2)) / 5, p1[1] - h + (h * (j + 0.2)) / 3, (w * 0.6) / 5, (h * 0.6) / 3);
+    ctx.strokeStyle = '#8b96b8';
+    ctx.lineWidth = Math.max(1.2, 0.7 * k);
+    ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+    ctx.fillStyle = '#3a4470';
+    BD_rr(ctx, p1[0] - w / 2, p1[1] - h, w, h, h * 0.18); ctx.fill();
+    ctx.strokeStyle = BD_OUT; ctx.lineWidth = Math.max(1.5, 0.35 * k); ctx.stroke();
+    ctx.fillStyle = '#fff6c2';
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { ctx.beginPath(); ctx.arc(p1[0] - w / 2 + (w * (i + 0.5)) / 4, p1[1] - h + (h * (j + 0.5)) / 2, Math.min(w / 11, h / 5.5), 0, PI * 2); ctx.fill(); }
   }
-  // stands in three tiers, then a rim, then the crowd as specks
-  const tiers = ['#77808d', '#68717f', '#5a6371'], TW = 10.5, TH = 5.5, N = 60;
-  for (let j = 0; j < 4; j++) {
-    const z0 = 3.2 + j * TH, inner = BD_ring(1 + j * TW, z0, -SIDE, SIDE, N), outer = BD_ring(1 + (j + 1) * TW, j < 3 ? z0 + TH : z0, -SIDE, SIDE, N);
-    if (j === 3) { BD_fill(ctx, c, [...BD_ring(1 + j * TW, z0, -SIDE, SIDE, N), ...BD_ring(1 + j * TW, z0 + 5, -SIDE, SIDE, N).reverse()], '#39424e'); break; }
-    BD_fill(ctx, c, [...inner, ...outer.reverse()], tiers[j]);
+  // stands: three tiers of seat blocks, a roof band, people in rows
+  const seats = [['#4a8be0', '#4380d2'], ['#3c74c4', '#366ab6'], ['#3160a8', '#2b579a']], TW = 10.5, TH = 5.5, N = 60;
+  for (let j = 0; j < 3; j++) {
+    const z0 = 3.2 + j * TH, inner = BD_ring(1 + j * TW, z0, -SIDE, SIDE, N), outer = BD_ring(1 + (j + 1) * TW, z0 + TH, -SIDE, SIDE, N);
+    for (let i = 0; i < N; i++) {
+      if (!BD_path(ctx, c, [inner[i], inner[i + 1], outer[i + 1], outer[i]])) continue;
+      ctx.fillStyle = ctx.strokeStyle = i % 5 === 0 ? '#c9d6ee' : seats[j][Math.floor(i / 5) % 2];
+      ctx.lineWidth = 0.6;
+      ctx.fill(); ctx.stroke();
+    }
+    poly(inner, Math.max(1.2, 0.2 * ppm(0, 125)));
   }
-  const crowd = ['#ece6d8', '#cdbba6', '#b5493e', '#3f6fb2', '#e2c05a', '#f5f5f5', '#7b4b3b', '#2f3b4a', '#d98f4e'];
-  for (let i = 0; i < 3200; i++) {
-    const a = (rnd() * 2 - 1) * SIDE, t = rnd(), r = BD_edge(a) + 1.5 + t * 3 * TW * 0.97;
-    const p = BD_pt(c, r * Math.sin(a), r * Math.cos(a), 3.6 + t * 3 * TH), sz = BD_clamp((0.55 * c.F) / p[2], 1, 3.2);
-    ctx.fillStyle = crowd[Math.floor(rnd() * crowd.length)];
-    ctx.globalAlpha = 0.8;
-    ctx.fillRect(p[0], p[1] - sz, sz, sz);
+  const roof0 = BD_ring(1 + 3 * TW, 3.2 + 3 * TH, -SIDE, SIDE, N), roof1 = BD_ring(1 + 3 * TW, 3.2 + 3 * TH + 5.5, -SIDE, SIDE, N);
+  BD_fill(ctx, c, [...roof0, ...roof1.slice().reverse()], '#39437a');
+  poly(roof0, Math.max(1.5, 0.25 * ppm(0, 150)));
+  poly(roof1, Math.max(2, 0.4 * ppm(0, 150)));
+  const shirts = ['#ff6b5e', '#ffd23f', '#ffffff', '#58d17a', '#ff9a3d', '#ff8ad0', '#7ef0ff', '#f4f0e6'], skins = ['#f3c9a2', '#d8a47c', '#b07850'];
+  for (let j = 0; j < 3; j++) for (let q = 0; q < 4; q++) {
+    const t = (j + (q + 0.5) / 4) / 3;
+    for (let i = 0; i < 330; i++) {
+      const a = ((i + 0.5 + (q % 2) * 0.5) / 330) * 2 * SIDE - SIDE, pick = rnd(), tone = rnd();
+      if (pick < 0.12) continue;
+      const r = BD_edge(a) + 1.5 + t * 3 * TW * 0.97, p = BD_pt(c, r * Math.sin(a), r * Math.cos(a), 3.5 + t * 3 * TH);
+      if (p[0] < -8 || p[0] > W + 8) continue;
+      const sz = BD_clamp((0.62 * c.F) / p[2], 1.4, 5);
+      ctx.fillStyle = shirts[Math.floor(pick * 97) % shirts.length];
+      ctx.fillRect(p[0] - sz / 2, p[1] - sz, sz, sz);
+      if (sz >= 2.2) { ctx.fillStyle = skins[Math.floor(tone * 3)]; ctx.beginPath(); ctx.arc(p[0], p[1] - sz * 1.3, sz * 0.42, 0, PI * 2); ctx.fill(); }
+    }
   }
-  ctx.globalAlpha = 1;
-  // outfield and side wall with its yellow cap
-  const w0 = BD_ring(0, 0, -SIDE, SIDE, N), w1 = BD_ring(0, R.FENCE_H, -SIDE, SIDE, N);
-  for (let i = 0; i < N; i++) BD_fill(ctx, c, [w0[i], w0[i + 1], w1[i + 1], w1[i]], i % 2 ? '#1d4a36' : '#205039');
-  ctx.strokeStyle = '#e0c64a';
-  ctx.lineWidth = Math.max(1, 0.22 * ppm(0, 122));
-  ctx.beginPath();
-  w1.forEach((p, i) => { const q = BD_pt(c, p[0], p[1], p[2]); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
-  ctx.stroke();
+  // wall with colour panels and a yellow cap
+  const w0 = BD_ring(0, 0, -SIDE, SIDE, N), w1 = BD_ring(0, R.FENCE_H, -SIDE, SIDE, N), ads = ['#ff7a45', '#3aa0ff', '#ffd23f', '#ff5d8a', '#62d67a'];
+  const lift = (p, z) => [p[0], p[1], z];
+  for (let i = 0; i < N; i++) {
+    BD_fill(ctx, c, [w0[i], w0[i + 1], w1[i + 1], w1[i]], i % 2 ? '#1f7a52' : '#23855a');
+    if (i > 16 && i < 43 && i % 3 === 1) {
+      const quad = [lift(w0[i], 0.5), lift(w0[i + 1], 0.5), lift(w0[i + 1], R.FENCE_H - 0.5), lift(w0[i], R.FENCE_H - 0.5)];
+      BD_fill(ctx, c, quad, ads[Math.floor(i / 3) % ads.length]);
+      edge(quad, Math.max(1, 0.1 * ppm(0, 122)));
+      const m = BD_pt(c, (w0[i][0] + w0[i + 1][0]) / 2, (w0[i][1] + w0[i + 1][1]) / 2, R.FENCE_H / 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath(); ctx.arc(m[0], m[1], (0.7 * c.F) / m[2], 0, PI * 2); ctx.fill();
+    }
+  }
+  poly(w0, Math.max(1.5, 0.22 * ppm(0, 122)));
+  poly(w1, Math.max(3, 0.5 * ppm(0, 122)));
+  poly(w1, Math.max(1.4, 0.26 * ppm(0, 122)), '#ffd23f');
   // the playing surface
-  const outline = BD_ring(0, 0, -PI, PI, 160);
+  const outline = BD_ring(0, 0, -PI, PI, 160), GRASS = '#4cb648', clay = '#dba463', clay2 = '#e6b577', rim = 'rgba(122,72,30,0.55)', rw = Math.max(1.5, 0.12 * ppm(0, 30));
   ctx.save();
   BD_path(ctx, c, outline);
   ctx.clip();
-  ctx.fillStyle = '#3c8a3f';
+  ctx.fillStyle = GRASS;
   ctx.fillRect(0, 0, W, H);
   BD_stripes(ctx, c);
-  const clay = '#b9875c', clay2 = '#c39369';
-  BD_fill(ctx, c, [...BD_ring(0, 0, -PI * 0.75, PI * 0.75, 120), ...BD_ring(-4.5, 0, -PI * 0.75, PI * 0.75, 120).reverse()], '#a97a52');
+  BD_fill(ctx, c, [...BD_ring(0, 0, -PI * 0.75, PI * 0.75, 120), ...BD_ring(-4.5, 0, -PI * 0.75, PI * 0.75, 120).reverse()], '#c98d52');
   ctx.save();
   BD_path(ctx, c, [[0, -5, 0], [-150, 145, 0], [150, 145, 0]]);
   ctx.clip();
   BD_fill(ctx, c, BD_circle(0, R.RUBBER, 29, 60), clay);
+  edge(BD_circle(0, R.RUBBER, 29, 60), rw, rim);
   ctx.restore();
   ctx.save();
-  const q = 4.3;
-  BD_path(ctx, c, [[0, q, 0], [D - q, D, 0], [0, 2 * D - q, 0], [-(D - q), D, 0]]);
+  const q = 4.3, diamond = [[0, q, 0], [D - q, D, 0], [0, 2 * D - q, 0], [-(D - q), D, 0]];
+  BD_path(ctx, c, diamond);
   ctx.clip();
-  ctx.fillStyle = '#3c8a3f';
+  ctx.fillStyle = GRASS;
   ctx.fillRect(0, 0, W, H);
   BD_stripes(ctx, c);
   ctx.restore();
+  edge(diamond, rw, rim);
   BD_fill(ctx, c, BD_circle(0, 0.6, 4.4), clay2);
+  edge(BD_circle(0, 0.6, 4.4), rw, rim);
   BD_fill(ctx, c, BD_circle(0, R.RUBBER, 2.75), clay2);
+  edge(BD_circle(0, R.RUBBER, 2.75), rw, rim);
   // chalk: foul lines, batter's boxes
   const lw = c.lineW / 2;
   for (const sx of [-1, 1]) {
-    BD_fill(ctx, c, [[sx * lw * 1.4, 0, 0], [sx * (70.7 + lw), 70.7 - lw, 0], [sx * (70.7 - lw), 70.7 + lw, 0], [-sx * lw * 1.4, lw * 2, 0]], 'rgba(255,255,255,0.92)');
+    BD_fill(ctx, c, [[sx * lw * 1.4, 0, 0], [sx * (70.7 + lw), 70.7 - lw, 0], [sx * (70.7 - lw), 70.7 + lw, 0], [-sx * lw * 1.4, lw * 2, 0]], '#ffffff');
     if (BD_path(ctx, c, [[sx * 0.4, -0.9, 0], [sx * 1.6, -0.9, 0], [sx * 1.6, 0.95, 0], [sx * 0.4, 0.95, 0]])) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-      ctx.lineWidth = Math.max(1, 0.06 * ppm(0, 0));
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = Math.max(1, 0.07 * ppm(0, 0));
       ctx.stroke();
     }
   }
   ctx.restore();
   // bases a little larger than life where they would shrink to a dot
-  const hb = Math.max(0.3, 4.2 / ppm(0, 30));
-  for (let b = 1; b <= 3; b++) { const [x, y] = R.BASES[b]; BD_fill(ctx, c, [[x, y - hb, 0], [x + hb, y, 0], [x, y + hb, 0], [x - hb, y, 0]], '#fbfaf5'); }
-  const hp = Math.max(0.22, 2.2 / ppm(0, 0));
-  BD_fill(ctx, c, [[-hp, hp, 0], [hp, hp, 0], [hp, 0, 0], [0, -hp, 0], [-hp, 0, 0]], '#fbfaf5');
-  BD_fill(ctx, c, [[-0.3, R.RUBBER - 0.08, 0], [0.3, R.RUBBER - 0.08, 0], [0.3, R.RUBBER + 0.08, 0], [-0.3, R.RUBBER + 0.08, 0]], '#fbfaf5');
+  const hb = Math.max(0.3, 4.2 / ppm(0, 30)), bw = Math.max(1.2, 0.05 * ppm(0, 20));
+  for (let b = 1; b <= 3; b++) { const [x, y] = R.BASES[b], sq = [[x, y - hb, 0], [x + hb, y, 0], [x, y + hb, 0], [x - hb, y, 0]]; BD_fill(ctx, c, sq, '#ffffff'); edge(sq, bw); }
+  const hp = Math.max(0.22, 2.2 / ppm(0, 0)), plate = [[-hp, hp, 0], [hp, hp, 0], [hp, 0, 0], [0, -hp, 0], [-hp, 0, 0]];
+  BD_fill(ctx, c, plate, '#ffffff');
+  edge(plate, Math.max(1.2, 0.03 * ppm(0, 0)));
+  BD_fill(ctx, c, [[-0.3, R.RUBBER - 0.08, 0], [0.3, R.RUBBER - 0.08, 0], [0.3, R.RUBBER + 0.08, 0], [-0.3, R.RUBBER + 0.08, 0]], '#ffffff');
   // foul poles and distance marks
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const deg of [-45, -22.5, 0, 22.5, 45]) {
     const a = (deg * PI) / 180, r = BD_edge(a), x = r * Math.sin(a), y = r * Math.cos(a);
     if (Math.abs(deg) === 45) {
-      const p0 = BD_pt(c, x, y, 0), p1 = BD_pt(c, x, y, 13);
-      ctx.strokeStyle = '#ecd24e';
-      ctx.lineWidth = Math.max(1.5, 0.3 * ppm(x, y));
-      ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+      const p0 = BD_pt(c, x, y, 0), p1 = BD_pt(c, x, y, 13), pw = Math.max(1.5, 0.3 * ppm(x, y));
+      for (const [wd, col] of [[pw + 3, BD_OUT], [pw, '#ffd23f']]) { ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke(); }
     }
     const b = (deg * 0.93 * PI) / 180, rb = BD_edge(b), p = BD_pt(c, rb * Math.sin(b), rb * Math.cos(b), R.FENCE_H * 0.5), px = 2.3 * (c.F / p[2]);
     if (px < 7) continue;
-    ctx.font = '700 ' + px.toFixed(1) + 'px system-ui, sans-serif';
-    ctx.fillStyle = '#f1e7c4';
+    ctx.font = '800 ' + px.toFixed(1) + 'px system-ui, sans-serif';
+    ctx.lineWidth = px * 0.28;
+    ctx.strokeStyle = BD_OUT;
+    ctx.strokeText(String(Math.round(r)), p[0], p[1]);
+    ctx.fillStyle = '#ffffff';
     ctx.fillText(String(Math.round(r)), p[0], p[1]);
   }
-  // soft light: brighter in the middle, darker at the corners
-  const v = ctx.createRadialGradient(W / 2, H * 0.5, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.hypot(W, H) * 0.62);
-  v.addColorStop(0, 'rgba(0,0,0,0)');
-  v.addColorStop(1, 'rgba(0,0,0,0.3)');
-  ctx.fillStyle = v;
-  ctx.fillRect(0, 0, W, H);
 }
 
 function BD_layer(m, name, key, W, H, dpr, paint) {
@@ -241,54 +273,88 @@ function BD_layer(m, name, key, W, H, dpr, paint) {
   return L.cv;
 }
 
-// ---- people ----
-// A small standing or running figure with its feet at (x, y); h is the height in pixels.
-// o: { col, pants, num, run (stride phase 0..1 or null), arm (0..1 throwing arm raised), label }
-function BD_figure(ctx, x, y, h, o) {
-  const w = h * 0.3, st = o.run != null ? Math.sin(o.run * Math.PI * 2) * h * 0.14 : h * 0.03;
-  ctx.fillStyle = 'rgba(0,0,0,0.26)';
-  ctx.beginPath(); ctx.ellipse(x, y, h * 0.24, h * 0.07, 0, 0, Math.PI * 2); ctx.fill();
+// ---- people: sticker figures, every part a flat colour inside a dark outline ----
+const BD_OUT = '#1c2340';
+function BD_limb(ctx, pts, w, ow, col) {
   ctx.lineCap = 'round';
-  ctx.strokeStyle = o.pants || '#eceae4';
-  ctx.lineWidth = Math.max(1.6, h * 0.11);
-  ctx.beginPath();
-  ctx.moveTo(x - h * 0.06, y - h * 0.46); ctx.lineTo(x - h * 0.07 - st, y - h * 0.04);
-  ctx.moveTo(x + h * 0.06, y - h * 0.46); ctx.lineTo(x + h * 0.07 + st, y - h * 0.04);
-  ctx.stroke();
-  ctx.strokeStyle = BD_shade(o.col, -0.18);
-  ctx.lineWidth = Math.max(1.4, h * 0.085);
-  ctx.beginPath();
-  ctx.moveTo(x - w / 2, y - h * 0.77); ctx.lineTo(x - w / 2 - h * 0.05 + st * 0.7, y - h * 0.5);
-  const up = o.arm || 0;
-  ctx.moveTo(x + w / 2, y - h * 0.77); ctx.lineTo(x + w / 2 + h * (0.05 + 0.1 * up) - st * 0.7, y - h * (0.5 + 0.55 * up));
-  ctx.stroke();
-  ctx.fillStyle = o.col;
-  BD_rr(ctx, x - w / 2, y - h * 0.83, w, h * 0.42, w * 0.28);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(10,16,24,0.45)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.fillStyle = BD_SKIN;
-  ctx.beginPath(); ctx.arc(x, y - h * 0.905, h * 0.085, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = BD_shade(o.col, -0.4);
-  ctx.beginPath(); ctx.arc(x, y - h * 0.92, h * 0.092, Math.PI, Math.PI * 2); ctx.fill();
-  if (o.num != null && h >= 30) {
-    ctx.font = '700 ' + (h * 0.2).toFixed(1) + 'px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = BD_ink(o.col);
-    ctx.fillText(String(o.num), x, y - h * 0.62);
+  ctx.lineJoin = 'round';
+  for (const [wd, style] of ow ? [[w + 2 * ow, BD_OUT], [w, col]] : [[w, col]]) {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = wd;
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.stroke();
   }
-  if (o.label != null) {
-    ctx.font = '700 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(10,16,24,0.7)';
-    ctx.strokeText(String(o.label), x, y - h - 3);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(String(o.label), x, y - h - 3);
+}
+function BD_dot(ctx, p, r, ow, col) {
+  ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 2);
+  ctx.fillStyle = col; ctx.fill();
+  if (ow) { ctx.strokeStyle = BD_OUT; ctx.lineWidth = ow; ctx.stroke(); }
+}
+function BD_text(ctx, str, x, y, px, col, ow) {
+  ctx.font = '800 ' + px.toFixed(1) + 'px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (ow) { ctx.lineJoin = 'round'; ctx.lineWidth = ow; ctx.strokeStyle = BD_OUT; ctx.strokeText(str, x, y); }
+  ctx.fillStyle = col;
+  ctx.fillText(str, x, y);
+}
+const BD_mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+// A big-headed player with feet at (x, y); h is the height in pixels.
+// o: { col, cap, pants, num, pose: 'stand' | 'ready' | 'run' | 'throw' | 'pitch', t (stride phase, or delivery 0..1), left, label }
+function BD_figure(ctx, x, y, h, o) {
+  const sg = o.left ? -1 : 1, ow = Math.max(1, h * 0.032), col = o.col, pose = o.pose || 'stand', t = o.t || 0, s = Math.sin(t * Math.PI * 2);
+  let drop = 0, kL = [-0.08, 0.16], fL = [-0.09, 0.03], kR = [0.08, 0.16], fR = [0.09, 0.03];
+  let eL = [-0.21, 0.42], hL = [-0.2, 0.3], eR = [0.21, 0.42], hR = [0.2, 0.3], ball = false;
+  if (pose === 'ready') {
+    drop = 0.05; kL = [-0.15, 0.15]; fL = [-0.17, 0.03]; kR = [0.15, 0.15]; fR = [0.17, 0.03];
+    eL = [-0.24, 0.45]; hL = [-0.17, 0.31]; eR = [0.24, 0.45]; hR = [0.16, 0.31];
+  } else if (pose === 'run') {
+    const a = Math.max(0, s), b = Math.max(0, -s);
+    drop = -0.025 * Math.abs(s);
+    kL = [-0.09, 0.17 + 0.07 * a]; fL = [-0.1, 0.03 + 0.15 * a]; kR = [0.09, 0.17 + 0.07 * b]; fR = [0.1, 0.03 + 0.15 * b];
+    eL = [-0.23, 0.42]; hL = [-0.21, 0.36 - 0.13 * s]; eR = [0.23, 0.42]; hR = [0.21, 0.36 + 0.13 * s];
+  } else if (pose === 'throw') {
+    eR = [0.26, 0.62]; hR = [0.31, 0.84]; eL = [-0.24, 0.5]; hL = [-0.29, 0.46]; fL = [-0.15, 0.03]; kL = [-0.13, 0.15]; ball = true;
+  } else if (pose === 'pitch') {
+    eL = [-0.2, 0.42]; hL = [-0.03, 0.46]; eR = [0.2, 0.42]; hR = [0.04, 0.46];
+    if (t > 0 && t < 0.4) { const k = Math.sin((t / 0.4) * Math.PI * 0.5); kL = [-0.11, 0.16 + 0.2 * k]; fL = [-0.05, 0.03 + 0.2 * k]; }
+    else if (t >= 0.4) {
+      const w = Math.min(1, (t - 0.4) / 0.35);
+      kL = [-0.17, 0.15]; fL = [-0.21, 0.03]; eL = [-0.25, 0.48]; hL = [-0.29, 0.44];
+      if (t < 0.75) { drop = 0.05 * w; eR = [0.26, 0.6]; hR = [0.31, 0.6 + 0.26 * w]; ball = true; }
+      else { drop = 0.09; eR = [0.1, 0.4]; hR = [-0.07, 0.3]; }
+    }
   }
+  const P = p => [x + p[0] * sg * h, y - p[1] * h], U = p => [x + p[0] * sg * h, y - (p[1] - drop) * h];
+  ctx.fillStyle = 'rgba(20,30,60,0.28)';
+  ctx.beginPath(); ctx.ellipse(x, y, h * 0.27, h * 0.075, 0, 0, Math.PI * 2); ctx.fill();
+  for (const [hip, k, f] of [[[-0.07, 0.3], kL, fL], [[0.07, 0.3], kR, fR]]) {
+    BD_limb(ctx, [U(hip), P(k), P(f)], h * 0.11, ow, o.pants || '#f4f1ea');
+    BD_limb(ctx, [P(BD_mid(k, f, 0.45)), P(f)], h * 0.11, 0, col);
+    BD_limb(ctx, [P(f), P([f[0] + (f[0] < 0 ? -0.035 : 0.035), f[1] - 0.005])], h * 0.075, ow * 0.8, '#262b3a');
+  }
+  BD_rr(ctx, x - 0.155 * h, y - (0.61 - drop) * h, 0.31 * h, 0.35 * h, 0.085 * h);
+  ctx.fillStyle = col; ctx.fill();
+  ctx.strokeStyle = BD_OUT; ctx.lineWidth = ow; ctx.stroke();
+  if (h >= 38) BD_limb(ctx, [U([-0.125, 0.3]), U([0.125, 0.3])], h * 0.035, 0, '#262b3a');
+  if (o.num != null && h >= 30) BD_text(ctx, String(o.num), x, y - (0.46 - drop) * h, h * 0.19, BD_ink(col), 0);
+  // head and cap
+  const hc = U([0, 0.79]), hr = 0.19 * h, cap = o.cap || BD_shade(col, -0.35);
+  BD_dot(ctx, hc, hr, ow, o.skin || '#f3c9a2');
+  ctx.beginPath(); ctx.arc(hc[0], hc[1], hr, Math.PI * 1.04, Math.PI * 1.96); ctx.closePath();
+  ctx.fillStyle = cap; ctx.fill();
+  ctx.strokeStyle = BD_OUT; ctx.lineWidth = ow; ctx.lineJoin = 'round'; ctx.stroke();
+  BD_limb(ctx, [[hc[0] - hr * 0.62, hc[1] - hr * 0.1], [hc[0] + hr * 0.62, hc[1] - hr * 0.1]], hr * 0.26, ow * 0.8, BD_shade(cap, -0.25));
+  if (h >= 22) { BD_dot(ctx, [hc[0] - hr * 0.38, hc[1] + hr * 0.36], hr * 0.13, 0, BD_OUT); BD_dot(ctx, [hc[0] + hr * 0.38, hc[1] + hr * 0.36], hr * 0.13, 0, BD_OUT); }
+  // arms, glove on the off hand
+  BD_limb(ctx, [U([-0.15, 0.55]), U(eL), U(hL)], h * 0.085, ow, col);
+  BD_limb(ctx, [U([0.15, 0.55]), U(eR), U(hR)], h * 0.085, ow, col);
+  BD_dot(ctx, U(hL), h * 0.075, ow, '#b06a2c');
+  BD_dot(ctx, U(hR), h * 0.048, ow * 0.8, o.skin || '#f3c9a2');
+  if (ball) BD_dot(ctx, U([hR[0] + 0.03, hR[1] + 0.05]), h * 0.035, ow * 0.6, '#ffffff');
+  if (o.label != null) BD_text(ctx, String(o.label), x, y - h * 1.02 - 9, 12, '#ffffff', 3.5);
 }
 function BD_rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -302,68 +368,74 @@ function BD_rr(ctx, x, y, w, h, r) {
 
 // The batter up close, seen from behind the catcher. t: swing progress 0..1, or null in the stance.
 function BD_batter(ctx, c, team, B, t, pants) {
-  const dir = B.bats === 'L' ? -1 : 1, base = BD_pt(c, -0.98 * dir, 0, 0), k = c.F / base[2];
-  const X = v => base[0] + v * dir * k, Y = v => base[1] - v * k, col = team.color || '#35517a', dark = BD_shade(col, -0.3);
-  const line = (pts, wd, style) => { ctx.strokeStyle = style; ctx.lineWidth = wd * k; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])))); ctx.stroke(); };
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.beginPath(); ctx.ellipse(X(0.02), Y(0.01), 0.42 * k, 0.09 * k, 0, 0, Math.PI * 2); ctx.fill();
-  line([[-0.03, 0.95], [-0.12, 0.5], [-0.15, 0.07]], 0.17, BD_shade(pants, -0.12));
-  line([[0.07, 0.95], [0.17, 0.5], [0.15, 0.07]], 0.17, pants);
-  line([[-0.2, 0.03], [-0.1, 0.03]], 0.1, '#20242b');
-  line([[0.1, 0.03], [0.22, 0.03]], 0.1, '#20242b');
-  // jersey with a light edge on the side facing the sun
-  const g = ctx.createLinearGradient(X(-0.22), 0, X(0.24), 0);
-  g.addColorStop(dir > 0 ? 0 : 1, dark);
-  g.addColorStop(dir > 0 ? 1 : 0, BD_shade(col, 0.1));
-  ctx.fillStyle = g;
-  ctx.strokeStyle = g;
-  ctx.lineWidth = 0.07 * k;
+  const dir = B.bats === 'L' ? -1 : 1, base = BD_pt(c, -0.98 * dir, 0, 0), k = c.F / base[2], ow = 0.022 * k;
+  const X = v => base[0] + v * dir * k, Y = v => base[1] - v * k, Q = p => [X(p[0]), Y(p[1])], M = pts => pts.map(Q);
+  const col = team.color || '#35517a', dark = BD_shade(col, -0.28), trim = team.color2 && team.color2 !== col ? team.color2 : '#ffffff', ink = BD_ink(col);
+  ctx.fillStyle = 'rgba(20,30,60,0.3)';
+  ctx.beginPath(); ctx.ellipse(X(0.02), Y(0.02), 0.5 * k, 0.1 * k, 0, 0, Math.PI * 2); ctx.fill();
+  // legs with knees bent, socks in the team colour
+  for (const [hip, knee, foot] of [[[-0.11, 0.84], [-0.2, 0.47], [-0.22, 0.1]], [[0.12, 0.84], [0.23, 0.47], [0.22, 0.1]]]) {
+    BD_limb(ctx, M([hip, knee, foot]), 0.21 * k, ow, pants);
+    BD_limb(ctx, M([BD_mid(knee, foot, 0.5), foot]), 0.2 * k, 0, col);
+    BD_limb(ctx, M([[foot[0] - 0.05, 0.05], [foot[0] + 0.07, 0.05]]), 0.12 * k, ow, '#262b3a');
+  }
+  // jersey
   ctx.beginPath();
-  [[-0.19, 1.47], [0.21, 1.46], [0.17, 0.96], [-0.14, 0.96]].forEach((p, i) => (i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))));
-  ctx.closePath(); ctx.fill(); ctx.stroke();
-  line([[-0.15, 0.94], [0.18, 0.94]], 0.05, '#20242b');
-  ctx.font = '800 ' + (0.27 * k).toFixed(1) + 'px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = BD_ink(col);
-  ctx.fillText(String(B.number != null ? B.number : ''), X(0.01), Y(1.2));
-  line([[0.04, 1.5], [0.05, 1.58]], 0.1, BD_SKIN);
-  ctx.fillStyle = team.color2 && team.color2 !== col ? BD_shade(team.color2, -0.2) : dark;
-  ctx.beginPath(); ctx.arc(X(0.06), Y(1.7), 0.13 * k, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.18)';
-  ctx.beginPath(); ctx.arc(X(0.1), Y(1.75), 0.05 * k, 0, Math.PI * 2); ctx.fill();
+  ctx.moveTo(X(-0.2), Y(1.44));
+  ctx.quadraticCurveTo(X(0.02), Y(1.52), X(0.24), Y(1.44));
+  ctx.quadraticCurveTo(X(0.31), Y(1.2), X(0.22), Y(0.86));
+  ctx.lineTo(X(-0.2), Y(0.86));
+  ctx.quadraticCurveTo(X(-0.29), Y(1.2), X(-0.2), Y(1.44));
+  ctx.closePath();
+  ctx.fillStyle = col; ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = dark;
+  ctx.fillRect(Math.min(X(-0.32), X(-0.14)), Y(1.55), 0.18 * k, 0.8 * k);
+  ctx.restore();
+  ctx.lineJoin = 'round'; ctx.strokeStyle = BD_OUT; ctx.lineWidth = ow; ctx.stroke();
+  BD_limb(ctx, M([[-0.17, 0.87], [0.19, 0.87]]), 0.07 * k, ow, '#262b3a');
+  if (B.name) BD_text(ctx, String(B.name), X(0.02), Y(1.36), 0.085 * k, ink, 0);
+  BD_text(ctx, String(B.number != null ? B.number : ''), X(0.02), Y(1.13), 0.3 * k, ink === '#ffffff' ? '#ffffff' : trim, ow * 1.6);
+  // neck, helmet with an ear flap and a shine
+  BD_limb(ctx, M([[0.03, 1.47], [0.03, 1.55]]), 0.11 * k, ow, '#f3c9a2');
+  const hc = Q([0.03, 1.71]), hr = 0.215 * k, helm = trim === '#ffffff' ? dark : trim;
+  BD_dot(ctx, hc, hr, ow, helm);
+  BD_dot(ctx, [hc[0] + dir * hr * 0.72, hc[1] + hr * 0.55], hr * 0.38, ow, helm);
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = hr * 0.13;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(hc[0], hc[1], hr * 0.68, Math.PI * 1.1, Math.PI * 1.45); ctx.stroke();
   // arms and bat: the bat turns in a level plane, so from behind it sweeps across and wraps around
   const u = t == null ? 0 : BD_clamp(t, 0, 1), a = u < 0.5 ? u * 2 : 1, b = u < 0.5 ? 0 : (u - 0.5) * 2, rad = Math.PI / 180;
   const mix = (p, q, r) => p + (q - p) * a + (r - q) * b;
-  const hx = mix(0.15, 0.46, 0.27), hy = mix(1.4, 1.03, 1.38), phi = mix(165, 0, -150) * rad, tilt = mix(72, -6, 40) * rad;
-  const bx = Math.cos(tilt) * Math.cos(phi), by = Math.sin(tilt);
-  line([[-0.17, 1.42], [(hx - 0.17) / 2 - 0.04, (hy + 1.42) / 2 - 0.1], [hx, hy]], 0.1, dark);
-  line([[0.2, 1.42], [(hx + 0.2) / 2 + 0.05, (hy + 1.42) / 2 - 0.09], [hx, hy]], 0.1, BD_shade(col, -0.1));
-  const nx = -by, ny = bx, L = 0.86, tip = [hx + bx * L, hy + by * L], mid = [hx + bx * L * 0.45, hy + by * L * 0.45];
-  ctx.fillStyle = '#c8a06a';
-  ctx.strokeStyle = 'rgba(40,26,12,0.7)';
-  ctx.lineWidth = 1;
+  const hx = mix(0.17, 0.5, 0.29), hy = mix(1.42, 1.05, 1.4), phi = mix(165, 0, -150) * rad, tilt = mix(72, -6, 40) * rad;
+  const bx = Math.cos(tilt) * Math.cos(phi), by = Math.sin(tilt), nx = -by, ny = bx, L = 0.9;
+  const at = (f, wd) => [[hx + bx * L * f + nx * wd, hy + by * L * f + ny * wd], [hx + bx * L * f - nx * wd, hy + by * L * f - ny * wd]];
+  BD_limb(ctx, M([[-0.2, 1.38], [(hx - 0.2) / 2 - 0.05, (hy + 1.38) / 2 - 0.11], [hx, hy]]), 0.12 * k, ow, dark);
+  const k0 = at(-0.08, 0.016), k1 = at(0.45, 0.026), k2 = at(0.92, 0.042), k3 = at(1, 0.03);
   ctx.beginPath();
-  [[hx + nx * 0.014, hy + ny * 0.014], [mid[0] + nx * 0.022, mid[1] + ny * 0.022], [tip[0] + nx * 0.034, tip[1] + ny * 0.034], [tip[0] - nx * 0.034, tip[1] - ny * 0.034], [mid[0] - nx * 0.022, mid[1] - ny * 0.022], [hx - nx * 0.014, hy - ny * 0.014]]
-    .forEach((p, i) => (i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))));
-  ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = BD_SKIN;
-  ctx.beginPath(); ctx.arc(X(hx), Y(hy), 0.055 * k, 0, Math.PI * 2); ctx.fill();
+  [k0[0], k1[0], k2[0], k3[0], k3[1], k2[1], k1[1], k0[1]].forEach((p, i) => (i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))));
+  ctx.closePath();
+  ctx.fillStyle = '#e8b86a'; ctx.fill();
+  ctx.lineJoin = 'round'; ctx.strokeStyle = BD_OUT; ctx.lineWidth = ow; ctx.stroke();
+  BD_limb(ctx, M([[hx + bx * L * 0.12, hy + by * L * 0.12], [hx + bx * L * 0.2, hy + by * L * 0.2]]), 0.03 * k, 0, '#262b3a');
+  BD_dot(ctx, Q([hx - bx * L * 0.1, hy - by * L * 0.1]), 0.03 * k, ow * 0.8, '#e8b86a');
+  BD_limb(ctx, M([[0.23, 1.38], [(hx + 0.23) / 2 + 0.06, (hy + 1.38) / 2 - 0.1], [hx, hy]]), 0.12 * k, ow, col);
+  BD_dot(ctx, Q([hx, hy]), 0.07 * k, ow, trim);
 }
 
 function BD_ball(ctx, x, y, r) {
-  ctx.fillStyle = '#fdfdfb';
+  ctx.fillStyle = '#ffffff';
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(30,30,40,0.55)';
-  ctx.lineWidth = Math.max(0.8, r * 0.14);
+  ctx.strokeStyle = BD_OUT;
+  ctx.lineWidth = Math.max(1, r * 0.2);
   ctx.stroke();
   if (r > 5) {
-    ctx.strokeStyle = 'rgba(200,50,50,0.7)';
-    ctx.lineWidth = r * 0.1;
-    ctx.beginPath(); ctx.arc(x - r * 0.9, y, r * 0.8, -0.9, 0.9); ctx.stroke();
-    ctx.beginPath(); ctx.arc(x + r * 0.9, y, r * 0.8, Math.PI - 0.9, Math.PI + 0.9); ctx.stroke();
+    ctx.strokeStyle = '#e5484d';
+    ctx.lineWidth = r * 0.12;
+    ctx.beginPath(); ctx.arc(x - r * 0.9, y, r * 0.8, -0.8, 0.8); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + r * 0.9, y, r * 0.8, Math.PI - 0.8, Math.PI + 0.8); ctx.stroke();
   }
 }
 
@@ -377,14 +449,14 @@ function BD_drawPitch(ctx, c, s, m, o) {
   const zp = (zx, zy) => BD_pt(c, zx * Z.halfW, 0, Z.midZ + zy * Z.halfH);
   // the defence and the runners far away, at true size
   const far = [];
-  s.fielders.forEach((f, n) => { if (n !== 1) far.push({ x: f.x, y: f.y, col: ft.color, pants: BD_pants(s, s.fldSide), num: n ? ft.lineup[f.i] && ft.lineup[f.i].number : null, pit: n === 0 }); });
-  for (const r of s.runners) if (!r.out && !r.scored && r.from > 0) far.push({ x: r.x, y: r.y, col: bt.color, pants: BD_pants(s, s.batSide), run: r.p !== r.target ? (r.p * 9) % 1 : null });
+  s.fielders.forEach((f, n) => { if (n !== 1) far.push({ x: f.x, y: f.y, col: ft.color, pants: BD_pants(s, s.fldSide), cap: ft.color2, num: n ? ft.lineup[f.i] && ft.lineup[f.i].number : null, pit: n === 0, fld: true, left: n === 0 && ft.pitchers[s.mound[s.fldSide]].throws === 'L' }); });
+  for (const r of s.runners) if (!r.out && !r.scored && r.from > 0) far.push({ x: r.x, y: r.y, col: bt.color, cap: bt.color2, pants: BD_pants(s, s.batSide), run: r.p !== r.target ? (r.p * 9) % 1 : null });
   far.sort((a, b) => b.y - a.y);
-  const wind = sel && sel.stage === 'windup' ? BD_clamp((BD_frac(s) - sel.at) / 30, 0, 1) : s.phase === 'flight' ? 0.3 : 0;
+  const wind = sel && sel.stage === 'windup' ? BD_clamp((BD_frac(s) - sel.at) / 30, 0, 1) * 0.75 : s.phase === 'flight' ? 1 : 0;
   for (const f of far) {
     const p = BD_pt(c, f.x, f.y, 0);
     if (p[0] < -60 || p[0] > c.cx * 2 + 60) continue;
-    BD_figure(ctx, p[0], p[1], (1.85 * c.F) / p[2], { col: f.col || '#35517a', pants: f.pants, run: f.run, arm: f.pit ? Math.sin(wind * Math.PI) : 0 });
+    BD_figure(ctx, p[0], p[1], (2.3 * c.F) / p[2], { col: f.col || '#35517a', cap: f.cap, pants: f.pants, num: f.num, left: f.left, pose: f.pit ? 'pitch' : f.run != null ? 'run' : f.fld ? 'ready' : 'stand', t: f.pit ? wind : f.run });
   }
   // strike zone
   const a = zp(-1, 1), b = zp(1, -1);
@@ -409,6 +481,23 @@ function BD_drawPitch(ctx, c, s, m, o) {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(p[0], p[1], 0.07 * k4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  // speed of the last pitch, large, beside the zone
+  if (m.speed && now - m.speed.at < 2600) {
+    const col = BD_PITCH_COL[m.speed.type] || '#ffffff', px = Math.max(20, 0.14 * k4), x = b[0] + px * 0.5, y = a[1] + px * 0.6;
+    ctx.globalAlpha = BD_clamp((2600 - (now - m.speed.at)) / 400, 0, 1);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = BD_OUT;
+    for (const [str, size, dy, fill] of [[String(m.speed.kmh), px, 0, '#ffffff'], ['km/h', px * 0.42, px * 0.72, '#ffffff'], [(typeof BM_PITCH !== 'undefined' && BM_PITCH[m.speed.type]) || '', px * 0.5, px * 1.32, col]]) {
+      ctx.font = '800 ' + size.toFixed(1) + 'px system-ui, sans-serif';
+      ctx.lineWidth = size * 0.26;
+      ctx.strokeText(str, x, y + dy);
+      ctx.fillStyle = fill;
+      ctx.fillText(str, x, y + dy);
+    }
     ctx.globalAlpha = 1;
   }
   const B = bt.lineup[s.batter], swing = m.swingAt == null ? null : (now - m.swingAt) / BD_SWING_MS;
@@ -472,7 +561,7 @@ function BD_drawPitch(ctx, c, s, m, o) {
 // ---- the whole park ----
 function BD_drawField(ctx, c, s, m, o) {
   const R = BBRules, pl = s.play, b = s.ball, bt = s.teams[s.batSide], ft = s.teams[s.fldSide], now = o.now;
-  const hOf = d => BD_clamp((4 * c.F) / d, 16, 46);
+  const hOf = d => BD_clamp((6.5 * c.F) / d, 28, 66);
   const ground = (x, y, r, style, wd, dash) => {
     const p = BD_pt(c, x, y, 0), k = c.F / p[2], squash = Math.sin(c.pitch);
     ctx.strokeStyle = style;
@@ -512,13 +601,13 @@ function BD_drawField(ctx, c, s, m, o) {
     const was = m.prev[n], moving = !!was && (was[0] !== f.x || was[1] !== f.y);
     m.prev[n] = [f.x, f.y];
     const pl2 = n ? ft.lineup[f.i] : ft.pitchers[s.mound[s.fldSide]];
-    figs.push({ x: f.x, y: f.y, col: ft.color, pants: BD_pants(s, s.fldSide), run: moving ? (now / 380) % 1 : null, num: pl2 && pl2.number, label: o.user && s.userFields && pl && (b.mode === 'held' ? b.holder : pl.sel) === n && pl2 ? pl2.number : null });
+    figs.push({ x: f.x, y: f.y, col: ft.color, cap: ft.color2, fld: n > 0, pants: BD_pants(s, s.fldSide), run: moving ? (now / 380) % 1 : null, num: pl2 && pl2.number, label: o.user && s.userFields && pl && (b.mode === 'held' ? b.holder : pl.sel) === n && pl2 ? pl2.number : null });
   });
-  for (const r of s.runners) if (!r.out && !r.scored) figs.push({ x: r.x, y: r.y, col: bt.color, pants: BD_pants(s, s.batSide), run: r.p !== r.target ? (r.p * 9) % 1 : null, num: bt.lineup[r.i].number, label: o.user && s.userBats && pl ? (r.from ? r.from + '루' : '타자') : null });
+  for (const r of s.runners) if (!r.out && !r.scored) figs.push({ x: r.x, y: r.y, col: bt.color, cap: bt.color2, pants: BD_pants(s, s.batSide), run: r.p !== r.target ? (r.p * 9) % 1 : null, num: bt.lineup[r.i].number, label: o.user && s.userBats && pl ? (r.from ? r.from + '루' : '타자') : null });
   figs.sort((a, z) => z.y - a.y);
   for (const f of figs) {
     const p = BD_pt(c, f.x, f.y, 0);
-    BD_figure(ctx, p[0], p[1], hOf(p[2]), { col: f.col || '#35517a', pants: f.pants, run: f.run, num: f.num, label: f.label });
+    BD_figure(ctx, p[0], p[1], hOf(p[2]), { col: f.col || '#35517a', cap: f.cap, pants: f.pants, num: f.num, label: f.label, pose: f.run != null ? 'run' : f.fld ? 'ready' : 'stand', t: f.run });
   }
   // ball: carried a little past the last tick so 60 Hz frames stay smooth
   let x = b.x, y = b.y, z = b.z;
@@ -552,6 +641,6 @@ function BD_draw(ctx, W, H, dpr, s, m, o) {
 function BD_event(m, e, s, now) {
   if (e.type === 'windup') m.swingAt = null;
   else if (e.type === 'swing') m.swingAt = now;
-  else if (e.type === 'pitch') { m.live = s.pitch; m.mark = null; }
+  else if (e.type === 'pitch') { m.live = s.pitch; m.mark = null; m.speed = { kmh: e.kmh, type: e.pitch, at: now }; }
   else if ((e.type === 'ball' || e.type === 'strike' || e.type === 'foul') && m.live) m.mark = { px: m.live.px, py: m.live.py, strike: e.type !== 'ball', at: now };
 }

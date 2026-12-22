@@ -1,7 +1,7 @@
 // Match screen: steps the engine from a requestAnimationFrame loop, draws through bb-draw.js and lays the
 // scoreboard, the controls for whatever the user is doing right now, the menu and the final box score on top.
 const BM_KEYMAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
-const BM_PITCH = { fast: '직구', slider: '슬라이더', curve: '커브', change: '체인지업' };
+const BM_PITCH = { fast: '직구', slider: '슬라이더', curve: '커브', change: '체인지업', cutter: '커터', sinker: '싱커', fork: '포크볼', sweeper: '스위퍼' };
 const BM_KEYTEXT = { clutch: '마지막 공격, 동점·역전 기회', jam: '경기 후반 실점 위기', loaded: '만루', risp: '득점권 찬스' };
 const BM_FAST_TICKS = 16;
 const BM_TOAST_MS = 1000;
@@ -229,7 +229,7 @@ function BM_Controls({ G, h, touch }) {
     <React.Fragment>
       {stick}{hint('숫자: 구종 · 방향키: 코스 · Space: 투구, 한 번 더 눌러 게이지 멈춤')}
       <div style={{ ...right, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'auto auto', gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: h.pitches.length > 4 ? 'auto auto auto' : 'auto auto', gap: 6 }}>
           {h.pitches.map((p, i) => <BM_Btn key={p} id={'pitch-' + p} label={`${i + 1} ${BM_PITCH[p] || p}`} tone={h.selType === p ? 'gold' : null} disabled={h.stage !== 'choose'} onPress={() => cmd({ pitch: p })} style={{ fontSize: 14, minHeight: 44 }} />)}
         </div>
         <BM_Btn id="throw-pitch" label={h.stage === 'gauge' ? '멈춤!' : '투구'} round tone="gold" disabled={h.stage === 'windup'} onPress={() => cmd({ press: true })} style={{ width: 96, height: 96, fontSize: 21 }} />

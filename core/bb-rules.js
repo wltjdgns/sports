@@ -117,6 +117,10 @@
     slider: { v: 0.88, bx: 0.26, bz: -0.1, dec: 5 },
     curve: { v: 0.78, bx: 0.1, bz: -0.42, dec: 7 },
     change: { v: 0.85, bx: -0.12, bz: -0.2, dec: 6 },
+    cutter: { v: 0.95, bx: 0.14, bz: -0.02, dec: 3 },
+    sinker: { v: 0.94, bx: -0.2, bz: -0.16, dec: 4 },
+    fork: { v: 0.87, bx: -0.02, bz: -0.36, dec: 8 },
+    sweeper: { v: 0.84, bx: 0.4, bz: -0.06, dec: 7 },
   };
   const DRAG = 0.0035, BOUNCE = 0.42, SKID = 0.86, ROLL_DEC = 5.5, CATCH_H = 2.7;
   const AIM_SPD = 3, GAUGE_STEP = 0.04, SWEET = 0.75, AI_PITCH = 50, WINDUP = 30, LATE = 4;
