@@ -551,17 +551,6 @@ function BD_drawPitch(ctx, c, s, m, o) {
     BD_ball(ctx, q[0], q[1], r);
   } else m.trail.length = 0;
   if (!o.user) return;
-  if (s.userBats && s.bat && (s.phase === 'pitch' || s.phase === 'flight')) {
-    const p = zp(s.bat.x, s.bat.y), rx = 0.7 * Z.halfW * k4, ry = 0.7 * Z.halfH * k4;
-    ctx.fillStyle = 'rgba(255,216,77,0.14)';
-    ctx.strokeStyle = s.bat.swung ? 'rgba(255,255,255,0.5)' : '#ffd84d';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.ellipse(p[0], p[1], rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.ellipse(p[0], p[1], rx * 0.35, ry * 0.35, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = '#ffd84d';
-    ctx.beginPath(); ctx.arc(p[0], p[1], 2.5, 0, Math.PI * 2); ctx.fill();
-  }
   if (s.userFields && s.phase === 'pitch' && sel && sel.stage !== 'windup') {
     const P = ft.pitchers[s.mound[s.fldSide]], kind = R.PITCHES[sel.type], hand = P.throws === 'L' ? -1 : 1, col = BD_PITCH_COL[sel.type] || '#ffffff';
     const p = zp(sel.x, sel.y), from = BD_pt(c, sel.x * Z.halfW - kind.bx * hand * 1.6, 0, Z.midZ + sel.y * Z.halfH - kind.bz * 1.6), rr = 0.09 * k4;

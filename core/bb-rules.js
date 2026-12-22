@@ -418,6 +418,13 @@
     bat.y = p.py + gauss(s) * sa;
   }
 
+  // The user only times the swing: the bat goes to the pitch as well as the batter's contact allows, and cannot reach far off the plate.
+  function autoAim(s, k) {
+    const p = s.pitch, sa = (0.38 + (stat(pitcherOf(s), 'stuff') - stat(batterOf(s), 'contact')) * 0.0017) * k;
+    s.bat.x = clamp(p.px, -1.15, 1.15) + gauss(s) * sa;
+    s.bat.y = clamp(p.py, -1.15, 1.15) + gauss(s) * sa;
+  }
+
   // Timing error (ms, + late) and aim offset (zone units) to a batted ball, or null for a miss.
   function contact(s, errMs) {
     const B = batterOf(s), P = pitcherOf(s), ex = s.bat.x - s.pitch.px, ey = s.bat.y - s.pitch.py;
@@ -523,8 +530,8 @@
     if (s.userBats) {
       aimMove(s.bat, s.ax, BAT_AIM);
       if (c.bunt && !s.bat.swung) s.bat.bunt = !s.bat.bunt;
-      if (s.bat.bunt) { if (t >= p.t1 && !s.bat.swung) bunt(s); }
-      else if (c.press && !s.bat.swung) swing(s, (t - p.t1) * DT * 1000);
+      if (s.bat.bunt) { if (t >= p.t1 && !s.bat.swung) { autoAim(s, 0.7); bunt(s); } }
+      else if (c.press && !s.bat.swung) { autoAim(s, 1); swing(s, (t - p.t1) * DT * 1000); }
     } else if (s.bat.at === t) swing(s, s.bat.err);
     if (s.phase === 'flight' && t >= p.t1 + LATE) called(s);
   }

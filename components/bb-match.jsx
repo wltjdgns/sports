@@ -218,7 +218,7 @@ function BM_Controls({ G, h, touch }) {
   const stick = touch && <div style={left}><BM_Stick G={G} size={132} /></div>;
   if (h.role === 'bat') return (
     <React.Fragment>
-      {stick}{hint('방향키: 조준 · Space: 스윙 · V: 번트 · R: 도루 · 공 아래를 치면 뜬공')}
+      {hint('Space: 스윙 · V: 번트 · R: 도루')}
       <div style={{ ...right, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
         {(h.canSteal || h.stealing) && <BM_Btn id="steal" label={h.stealing ? '도루 준비' : '도루'} disabled={h.stealing} onPress={() => cmd({ steal: true })} />}
         <BM_Btn id="bunt" label={h.bunt ? '번트 풀기' : '번트'} tone={h.bunt ? 'gold' : null} onPress={() => cmd({ bunt: true })} />
