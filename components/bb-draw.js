@@ -311,11 +311,20 @@ function BD_text(ctx, str, x, y, px, col, ow) {
 }
 const BD_mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
+// time, drop, lean, left knee, left foot, right knee, right foot, glove elbow, glove, throwing elbow, throwing hand
+const BD_DELIV = [
+  [0, 0, 0, [-0.08, 0.16], [-0.09, 0.03], [0.08, 0.16], [0.09, 0.03], [-0.2, 0.42], [-0.03, 0.46], [0.2, 0.42], [0.04, 0.46]],
+  [0.3, 0, 0.04, [-0.12, 0.4], [-0.03, 0.26], [0.08, 0.16], [0.09, 0.03], [-0.2, 0.5], [-0.03, 0.58], [0.2, 0.5], [0.04, 0.58]],
+  [0.55, 0.07, -0.02, [-0.2, 0.15], [-0.27, 0.03], [0.1, 0.14], [0.13, 0.03], [-0.27, 0.52], [-0.36, 0.52], [0.3, 0.5], [0.4, 0.4]],
+  [0.7, 0.09, -0.06, [-0.2, 0.15], [-0.27, 0.03], [0.1, 0.14], [0.13, 0.03], [-0.24, 0.46], [-0.17, 0.38], [0.28, 0.68], [0.33, 0.93]],
+  [0.8, 0.11, -0.1, [-0.2, 0.15], [-0.27, 0.03], [0.11, 0.15], [0.15, 0.04], [-0.23, 0.44], [-0.17, 0.36], [0.2, 0.66], [0.1, 0.88]],
+  [1, 0.15, -0.14, [-0.2, 0.14], [-0.27, 0.03], [0.16, 0.22], [0.24, 0.14], [-0.23, 0.44], [-0.18, 0.36], [0.0, 0.42], [-0.17, 0.22]],
+];
 // A big-headed player with feet at (x, y); h is the height in pixels.
 // o: { col, cap, pants, num, pose: 'stand' | 'ready' | 'run' | 'throw' | 'pitch', t (stride phase, or delivery 0..1), left, label }
 function BD_figure(ctx, x, y, h, o) {
   const sg = o.left ? -1 : 1, ow = Math.max(1, h * 0.032), col = o.col, pose = o.pose || 'stand', t = o.t || 0, s = Math.sin(t * Math.PI * 2);
-  let drop = 0, kL = [-0.08, 0.16], fL = [-0.09, 0.03], kR = [0.08, 0.16], fR = [0.09, 0.03];
+  let drop = 0, lean = 0, kL = [-0.08, 0.16], fL = [-0.09, 0.03], kR = [0.08, 0.16], fR = [0.09, 0.03];
   let eL = [-0.21, 0.42], hL = [-0.2, 0.3], eR = [0.21, 0.42], hR = [0.2, 0.3], ball = false;
   if (pose === 'ready') {
     drop = 0.05; kL = [-0.15, 0.15]; fL = [-0.17, 0.03]; kR = [0.15, 0.15]; fR = [0.17, 0.03];
@@ -335,16 +344,16 @@ function BD_figure(ctx, x, y, h, o) {
     const u = BD_clamp(t, 0, 1), hx = 0.2 - 0.36 * u;
     eL = [-0.08, 0.5]; hL = [hx - 0.02, 0.58 - 0.1 * u]; eR = [0.24, 0.48]; hR = [hx, 0.62 - 0.1 * u];
   } else if (pose === 'pitch') {
-    eL = [-0.2, 0.42]; hL = [-0.03, 0.46]; eR = [0.2, 0.42]; hR = [0.04, 0.46];
-    if (t > 0 && t < 0.4) { const k = Math.sin((t / 0.4) * Math.PI * 0.5); kL = [-0.11, 0.16 + 0.2 * k]; fL = [-0.05, 0.03 + 0.2 * k]; }
-    else if (t >= 0.4) {
-      const w = Math.min(1, (t - 0.4) / 0.35);
-      kL = [-0.17, 0.15]; fL = [-0.21, 0.03]; eL = [-0.25, 0.48]; hL = [-0.29, 0.44];
-      if (t < 0.75) { drop = 0.05 * w; eR = [0.26, 0.6]; hR = [0.31, 0.6 + 0.26 * w]; ball = true; }
-      else { drop = 0.09; eR = [0.1, 0.4]; hR = [-0.07, 0.3]; }
-    }
+    // the delivery, eased between key poses: set, leg lift, stride with the arm back, arm up, release, follow through
+    const K = BD_DELIV, u = BD_clamp(t, 0, 1);
+    let i = 1;
+    while (i < K.length - 1 && K[i][0] < u) i++;
+    const A = K[i - 1], B = K[i], w0 = (u - A[0]) / (B[0] - A[0]), w = w0 * w0 * (3 - 2 * w0), mx = j => BD_mid(A[j], B[j], w);
+    drop = A[1] + (B[1] - A[1]) * w; lean = A[2] + (B[2] - A[2]) * w;
+    kL = mx(3); fL = mx(4); kR = mx(5); fR = mx(6); eL = mx(7); hL = mx(8); eR = mx(9); hR = mx(10);
+    ball = u > 0.02 && u < 0.8;
   }
-  const P = p => [x + p[0] * sg * h, y - p[1] * h], U = p => [x + p[0] * sg * h, y - (p[1] - drop) * h];
+  const P = p => [x + p[0] * sg * h, y - p[1] * h], U = p => [x + (p[0] + lean) * sg * h, y - (p[1] - drop) * h];
   ctx.fillStyle = 'rgba(20,30,60,0.28)';
   ctx.beginPath(); ctx.ellipse(x, y, h * 0.27, h * 0.075, 0, 0, Math.PI * 2); ctx.fill();
   for (const [hip, k, f] of [[[-0.07, 0.3], kL, fL], [[0.07, 0.3], kR, fR]]) {
@@ -352,11 +361,11 @@ function BD_figure(ctx, x, y, h, o) {
     BD_limb(ctx, [P(BD_mid(k, f, 0.45)), P(f)], h * 0.11, 0, col);
     BD_limb(ctx, [P(f), P([f[0] + (f[0] < 0 ? -0.035 : 0.035), f[1] - 0.005])], h * 0.075, ow * 0.8, '#262b3a');
   }
-  BD_rr(ctx, x - 0.155 * h, y - (0.61 - drop) * h, 0.31 * h, 0.35 * h, 0.085 * h);
+  BD_rr(ctx, x + (lean * sg - 0.155) * h, y - (0.61 - drop) * h, 0.31 * h, 0.35 * h, 0.085 * h);
   ctx.fillStyle = col; ctx.fill();
   ctx.strokeStyle = BD_OUT; ctx.lineWidth = ow; ctx.stroke();
   if (h >= 38) BD_limb(ctx, [U([-0.125, 0.3]), U([0.125, 0.3])], h * 0.035, 0, '#262b3a');
-  if (o.num != null && h >= 30) BD_text(ctx, String(o.num), x, y - (0.46 - drop) * h, h * 0.19, BD_ink(col), 0);
+  if (o.num != null && h >= 30) BD_text(ctx, String(o.num), x + lean * sg * h, y - (0.46 - drop) * h, h * 0.19, BD_ink(col), 0);
   // head and cap
   const hc = U([0, 0.79]), hr = 0.19 * h, cap = o.cap || BD_shade(col, -0.35);
   BD_dot(ctx, hc, hr, ow, o.skin || '#f3c9a2');
@@ -476,7 +485,7 @@ function BD_drawPitch(ctx, c, s, m, o) {
   s.fielders.forEach((f, n) => { if (n !== 1 && !(mound && n === 0)) far.push({ x: f.x, y: f.y, col: ft.color, pants: BD_pants(s, s.fldSide), cap: ft.color2, num: n ? ft.lineup[f.i] && ft.lineup[f.i].number : null, pit: n === 0, fld: true, left: n === 0 && ft.pitchers[s.mound[s.fldSide]].throws === 'L' }); });
   for (const r of s.runners) if (!r.out && !r.scored && r.from > 0) far.push({ x: r.x, y: r.y, col: bt.color, cap: bt.color2, pants: BD_pants(s, s.batSide), run: r.p !== r.target ? (r.p * 9) % 1 : null });
   far.sort((a, b) => cz(b.x, b.y) - cz(a.x, a.y));
-  const wind = sel && sel.stage === 'windup' ? BD_clamp((BD_frac(s) - sel.at) / 30, 0, 1) * 0.75 : s.phase === 'flight' ? 1 : 0;
+  const wind = sel && sel.stage === 'windup' ? BD_clamp((BD_frac(s) - sel.at) / 30, 0, 1) * 0.75 : s.phase === 'flight' && s.pitch ? 0.75 + 0.25 * BD_clamp((BD_frac(s) - s.pitch.t0) / 12, 0, 1) : 0;
   for (const f of far) {
     const p = BD_pt(c, f.x, f.y, 0);
     if (cz(f.x, f.y) < 1 || p[0] < -60 || p[0] > c.cx * 2 + 60) continue;
@@ -524,7 +533,7 @@ function BD_drawPitch(ctx, c, s, m, o) {
     }
     ctx.globalAlpha = 1;
   }
-  const B = bt.lineup[s.batter], swing = m.swingAt == null ? null : (now - m.swingAt) / BD_SWING_MS;
+  const B = bt.lineup[s.batter], swing = s.bat && s.bat.bunt ? 0.5 : m.swingAt == null ? null : (now - m.swingAt) / BD_SWING_MS;
   if (mound) {
     const bp = BD_pt(c, -0.98 * (B.bats === 'L' ? -1 : 1), 0, 0), pp = BD_pt(c, 0, R.RUBBER, 0), P = ft.pitchers[s.mound[s.fldSide]];
     BD_figure(ctx, bp[0], bp[1], (tall * c.F) / bp[2], { col: bt.color, cap: bt.color2, pants: BD_pants(s, s.batSide), num: B.number, pose: 'bat', t: swing == null ? 0 : swing, left: B.bats !== 'L' });

@@ -123,11 +123,13 @@
     sweeper: { v: 0.84, bx: 0.4, bz: -0.06, dec: 7 },
   };
   const DRAG = 0.0035, BOUNCE = 0.42, SKID = 0.86, ROLL_DEC = 5.5, CATCH_H = 2.7;
+  // FLIGHT_SLOW stretches the pitch's time in the air so it can be read; BRK_VIS makes the bend show (the path bows by brk * BRK_VIS * 0.385)
+  const BAT_AIM = 7, FLIGHT_SLOW = 1.6, BRK_VIS = 3, BUNT_R = 0.95;
   const AIM_SPD = 3, GAUGE_STEP = 0.04, SWEET = 0.75, AI_PITCH = 50, WINDUP = 30, LATE = 4;
   const XFER = 32, XFER_OF = 50, POP = 12, POP_VAR = 10, WAIT_TICKS = 1500, PROMPT = 35, STILL = 40, PLAY_CAP = 1500, BOX_WAIT = 12, START = 3, LEAD = 0.12;
   const DEAD_PA = 60, DEAD_FOUL = 25, THR_AVG = 32, RUN_MARGIN = 0.05, TAG_R = 1.2, FOUL_Q = 0.45;
   const EV_LAND = 1, EV_OVER = 2, EV_WALL = 3;
-  const CMDS = ['press', 'pitch', 'relief', 'throw', 'run', 'go', 'back', 'steal'];
+  const CMDS = ['press', 'pitch', 'relief', 'throw', 'run', 'go', 'back', 'steal', 'bunt'];
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const stat = (p, k) => clamp(Number.isFinite(p[k]) ? p[k] : 50, 1, 99);
@@ -292,10 +294,10 @@
     if (s.pvp) s.wait = 'pitch';
   }
 
-  function aimMove(o, ax) {
+  function aimMove(o, ax, spd) {
     const m = ZONE.aimMax;
-    o.x = clamp(ax.aim ? ax.aim.x : o.x + ax.dx * AIM_SPD * DT, -m, m);
-    o.y = clamp(ax.aim ? ax.aim.y : o.y + ax.dy * AIM_SPD * DT, -m, m);
+    o.x = clamp(ax.aim ? ax.aim.x : o.x + ax.dx * (spd || AIM_SPD) * DT, -m, m);
+    o.y = clamp(ax.aim ? ax.aim.y : o.y + ax.dy * (spd || AIM_SPD) * DT, -m, m);
   }
 
   // ---- pitching ----
@@ -331,7 +333,7 @@
     const px = sel.x + sigma * gauss(s), py = sel.y + sigma * gauss(s);
     const kmh = Math.round((118 + stat(P, 'velo') * 0.36) * k.v * (1 - 0.06 * f));
     const move = 0.6 + stat(P, 'stuff') * 0.008;
-    const t1 = s.tick + Math.max(15, Math.round((RUBBER - 1.6) / ((kmh / 3.6) * 0.94) / DT));
+    const t1 = s.tick + Math.max(15, Math.round(((RUBBER - 1.6) / ((kmh / 3.6) * 0.94) / DT) * FLIGHT_SLOW));
     s.pitch = { type: sel.type, kmh, t0: s.tick, t1, from: { x: -0.5 * hand, y: RUBBER - 1.6, z: 1.8 }, to: { x: px * ZONE.halfW, z: ZONE.midZ + py * ZONE.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };
     pitLine(s).np++;
     s.phase = 'flight';
@@ -343,7 +345,8 @@
   }
   // The ball heads for where it would go without spin and bends in late.
   function pitchAt(p, u) {
-    return { x: p.from.x + (p.to.x - p.brk.x - p.from.x) * u + p.brk.x * u * u, y: p.from.y * (1 - u), z: p.from.z + (p.to.z - p.brk.z - p.from.z) * u + p.brk.z * u * u };
+    const k = BRK_VIS * (u * u * u - u);
+    return { x: p.from.x + (p.to.x - p.from.x) * u + p.brk.x * k, y: p.from.y * (1 - u), z: p.from.z + (p.to.z - p.from.z) * u + p.brk.z * k };
   }
 
   // ---- PvP commands ----
@@ -377,7 +380,7 @@
 
   function tPitch(s, c) {
     const sel = s.sel;
-    if (s.userBats) aimMove(s.bat, s.ax);
+    if (s.userBats) { aimMove(s.bat, s.ax, BAT_AIM); if (c.bunt) s.bat.bunt = !s.bat.bunt; }
     if (sel.stage === 'windup') {
       moveRunners(s);
       if (s.tick >= sel.at + WINDUP) release(s);
@@ -445,6 +448,17 @@
     if (hit) startPlay(s, hit);
   }
 
+  // The bat is held out: a near miss goes foul, a square one rolls slowly into the infield.
+  function bunt(s) {
+    s.bat.swung = true;
+    emit(s, 'bunt');
+    const d = Math.hypot(s.bat.x - s.pitch.px, s.bat.y - s.pitch.py), rad = Math.PI / 180;
+    if (d > BUNT_R) return;
+    const foul = d > BUNT_R * 0.65, ev = foul ? 14 + rnd(s) * 6 : 8 + rnd(s) * 4, la = foul ? 30 + rnd(s) * 30 : -14 + rnd(s) * 10;
+    const spray = foul ? (rnd(s) < 0.5 ? -1 : 1) * (55 + rnd(s) * 60) : (rnd(s) * 2 - 1) * 36, h = ev * Math.cos(la * rad);
+    startPlay(s, { ev, la, spray, vx: h * Math.sin(spray * rad), vy: h * Math.cos(spray * rad), vz: ev * Math.sin(la * rad) });
+  }
+
   function strikeout(s) {
     batLine(s, s.batter).k++;
     batLine(s, s.batter).ab++;
@@ -502,12 +516,15 @@
   function tFlight(s, c) {
     const p = s.pitch, t = s.tick;
     Object.assign(s.ball, pitchAt(p, (t - p.t0) / (p.t1 - p.t0)));
-    moveRunners(s);
+    // the pitch is in slow motion, so the runners are too
+    if (Math.floor((t - p.t0 + 1) / FLIGHT_SLOW) > Math.floor((t - p.t0) / FLIGHT_SLOW)) moveRunners(s);
     // the middle infielder breaks for the bag as soon as a runner goes
     for (const r of s.runners) if (r.steal) moveTo(s.fielders[r.from === 1 ? 5 : 4], BASES[r.from + 1][0], BASES[r.from + 1][1]);
     if (s.userBats) {
-      aimMove(s.bat, s.ax);
-      if (c.press && !s.bat.swung) swing(s, (t - p.t1) * DT * 1000);
+      aimMove(s.bat, s.ax, BAT_AIM);
+      if (c.bunt && !s.bat.swung) s.bat.bunt = !s.bat.bunt;
+      if (s.bat.bunt) { if (t >= p.t1 && !s.bat.swung) bunt(s); }
+      else if (c.press && !s.bat.swung) swing(s, (t - p.t1) * DT * 1000);
     } else if (s.bat.at === t) swing(s, s.bat.err);
     if (s.phase === 'flight' && t >= p.t1 + LATE) called(s);
   }

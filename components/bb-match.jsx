@@ -117,7 +117,7 @@ function BM_hud(G, now) {
     stage: s.sel ? s.sel.stage : '', selType: s.sel ? s.sel.type : '', pitches: P.pitches || [], auto: s.auto, fast: G.fastPref, mode: G.mode, taken: G.taken,
     aField: s.assist.field, aRun: s.assist.run, msg: G.msg, pitchInfo: G.pitchInfo, toast: G.toast && now < G.toast.until ? G.toast.text : '', keyCard: G.keyCard,
     runners: role === 'run' ? s.runners.filter(r => !r.out && !r.scored).map(r => r.from) : [],
-    canSteal: role === 'bat' && choosing && s.runners.some(r => r.from < 3 && r.from > 0 && free(r.from + 1)), stealing: s.runners.some(r => r.steal),
+    bunt: !!(s.bat && s.bat.bunt), canSteal: role === 'bat' && choosing && s.runners.some(r => r.from < 3 && r.from > 0 && free(r.from + 1)), stealing: s.runners.some(r => r.steal),
     canThrow: role === 'field' && !!s.prompt,
     relief: s.fldSide === s.user && (s.phase === 'dead' || choosing) ? s.teams[s.user].pitchers.map((p, i) => ({ id: p.id, name: p.name, i })).filter(p => !s.used[s.user].includes(p.i)) : null,
   };
@@ -218,9 +218,10 @@ function BM_Controls({ G, h, touch }) {
   const stick = touch && <div style={left}><BM_Stick G={G} size={132} /></div>;
   if (h.role === 'bat') return (
     <React.Fragment>
-      {stick}{hint('방향키: 조준 · Space: 스윙 · R: 도루')}
+      {stick}{hint('방향키: 조준 · Space: 스윙 · V: 번트 · R: 도루 · 공 아래를 치면 뜬공')}
       <div style={{ ...right, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
         {(h.canSteal || h.stealing) && <BM_Btn id="steal" label={h.stealing ? '도루 준비' : '도루'} disabled={h.stealing} onPress={() => cmd({ steal: true })} />}
+        <BM_Btn id="bunt" label={h.bunt ? '번트 풀기' : '번트'} tone={h.bunt ? 'gold' : null} onPress={() => cmd({ bunt: true })} />
         <BM_Btn id="swing" label="스윙" round tone="gold" onPress={() => cmd({ press: true })} style={{ width: 104, height: 104, fontSize: 22 }} />
       </div>
     </React.Fragment>
@@ -414,7 +415,7 @@ function BBMatch(props) {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.code === 'Escape') { if (G.s.phase !== 'final') setMenu(v => !v); return; }
       if (menuRef.current || G.keyCard || G.s.phase === 'final' || (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
-      const dir = BM_KEYMAP[e.code], s = G.s, role = G.lastRole, digit = /^(Digit|Numpad)[1-4]$/.test(e.code) ? +e.code.slice(-1) : 0;
+      const dir = BM_KEYMAP[e.code], s = G.s, role = G.lastRole, digit = /^(Digit|Numpad)[1-8]$/.test(e.code) ? +e.code.slice(-1) : 0;
       if (dir) G.keys[dir] = true;
       else if (e.code === 'Space') { if (!e.repeat) G.cmd.press = true; }
       else if (digit && role === 'pitch') { const P = s.teams[s.fldSide].pitchers[s.mound[s.fldSide]]; if (P.pitches[digit - 1]) G.cmd.pitch = P.pitches[digit - 1]; }
@@ -422,6 +423,7 @@ function BBMatch(props) {
       else if (e.code === 'KeyF') G.cmd.run = 'go';
       else if (e.code === 'KeyB') G.cmd.run = 'back';
       else if (e.code === 'KeyR') G.cmd.steal = true;
+      else if (e.code === 'KeyV') { if (!e.repeat) G.cmd.bunt = true; }
       else return;
       e.preventDefault();
     };
