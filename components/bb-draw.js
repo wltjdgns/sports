@@ -24,8 +24,8 @@ function BD_cam(py, pz, pitch, F, cx, cy) {
   return { py, pz, pitch, fy: Math.cos(pitch), fz: -Math.sin(pitch), F, cx, cy, near: 0.7, lineW: 0.1 };
 }
 function BD_toCam(c, x, y, z) {
-  const dy = y - c.py, dz = (z || 0) - c.pz;
-  return [x, -dy * c.fz + dz * c.fy, dy * c.fy + dz * c.fz];
+  const f = c.flip || 1, dy = y * f - c.py, dz = (z || 0) - c.pz;
+  return [x * f, -dy * c.fz + dz * c.fy, dy * c.fy + dz * c.fz];
 }
 function BD_pt(c, x, y, z) {
   const p = BD_toCam(c, x, y, z), d = Math.max(c.near, p[2]);
@@ -56,8 +56,14 @@ function BD_pitchCam(W, H, top, bottom) {
   return BD_cam(-4, 1.5, 0, F, W / 2, top + avail * 0.38);
 }
 function BD_zoneFromScreen(c, sx, sy) {
-  const Z = BBRules.ZONE;
-  return { x: (((sx - c.cx) * 4) / c.F) / Z.halfW, y: (1.5 - ((sy - c.cy) * 4) / c.F - Z.midZ) / Z.halfH };
+  const Z = BBRules.ZONE, a = BD_pt(c, -Z.halfW, 0, Z.midZ + Z.halfH), b = BD_pt(c, Z.halfW, 0, Z.midZ - Z.halfH);
+  return { x: -1 + (2 * (sx - a[0])) / (b[0] - a[0]), y: 1 - (2 * (sy - a[1])) / (b[1] - a[1]) };
+}
+// Behind the pitcher through a long lens: the world is turned half round so the same camera maths looks at home.
+function BD_moundCam(W, H, top, bottom) {
+  const back = BBRules.RUBBER + 45, hgt = 6, c = BD_cam(-back, hgt, Math.atan((hgt - BBRules.ZONE.midZ) / back), BD_pitchCam(W, H, top, bottom).F * (back / 4) * 0.8, W / 2, top + Math.max(120, H - top - bottom) * 0.3);
+  c.flip = -1;
+  return c;
 }
 // Fits fair territory (plus a slice of wall and stands) into the free rectangle; steeper on tall screens.
 function BD_fieldCam(W, H, top, bottom) {
@@ -115,10 +121,12 @@ function BD_cloud(ctx, x, y, s) {
 
 // Sticker look: flat bright colours, dark outlines, a crowd in rows.
 function BD_park(ctx, c, W, H) {
-  const R = BBRules, PI = Math.PI, SIDE = (100 * PI) / 180, D = R.BASES[1][0], rnd = BD_rng(11);
+  const R = BBRules, PI = Math.PI, all = c.flip < 0, SIDE = all ? PI : (100 * PI) / 180, D = R.BASES[1][0], rnd = BD_rng(11);
   const hz = c.cy - c.F * Math.tan(c.pitch), ppm = (x, y) => c.F / Math.max(c.near, BD_toCam(c, x, y, 0)[2]);
   const edge = (pts, wd, col) => { if (BD_path(ctx, c, pts)) { ctx.strokeStyle = col || BD_OUT; ctx.lineWidth = wd; ctx.lineJoin = 'round'; ctx.stroke(); } };
-  const poly = (pts, wd, col) => { ctx.strokeStyle = col || BD_OUT; ctx.lineWidth = wd; ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach((p, i) => { const q = BD_pt(c, p[0], p[1], p[2]); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.stroke(); };
+  const wy = all ? -16 : 122;
+  const front = p => BD_toCam(c, p[0], p[1], p[2])[2] > 1;
+  const poly = (pts, wd, col) => { let pen = false; ctx.strokeStyle = col || BD_OUT; ctx.lineWidth = wd; ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach(p => { if (!front(p)) { pen = false; return; } const q = BD_pt(c, p[0], p[1], p[2]); if (pen) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); pen = true; }); ctx.stroke(); };
   ctx.fillStyle = '#2b3558';
   ctx.fillRect(0, 0, W, H);
   if (hz > 0) {
@@ -133,6 +141,7 @@ function BD_park(ctx, c, W, H) {
   // light towers behind the stands
   for (const deg of [-38, -12, 12, 38]) {
     const a = (deg * PI) / 180, r = BD_edge(a) + 40, x = r * Math.sin(a), y = r * Math.cos(a);
+    if (!front([x, y, 0])) continue;
     const p0 = BD_pt(c, x, y, 0), p1 = BD_pt(c, x, y, 44), k = c.F / p1[2], w = 14 * k, h = 8 * k;
     ctx.strokeStyle = BD_OUT;
     ctx.lineWidth = Math.max(3, 1.5 * k);
@@ -156,12 +165,12 @@ function BD_park(ctx, c, W, H) {
       ctx.lineWidth = 0.6;
       ctx.fill(); ctx.stroke();
     }
-    poly(inner, Math.max(1.2, 0.2 * ppm(0, 125)));
+    poly(inner, Math.max(1.2, 0.2 * ppm(0, wy)));
   }
   const roof0 = BD_ring(1 + 3 * TW, 3.2 + 3 * TH, -SIDE, SIDE, N), roof1 = BD_ring(1 + 3 * TW, 3.2 + 3 * TH + 5.5, -SIDE, SIDE, N);
   BD_fill(ctx, c, [...roof0, ...roof1.slice().reverse()], '#39437a');
-  poly(roof0, Math.max(1.5, 0.25 * ppm(0, 150)));
-  poly(roof1, Math.max(2, 0.4 * ppm(0, 150)));
+  poly(roof0, Math.max(1.5, 0.25 * ppm(0, wy)));
+  poly(roof1, Math.max(2, 0.4 * ppm(0, wy)));
   const shirts = ['#ff6b5e', '#ffd23f', '#ffffff', '#58d17a', '#ff9a3d', '#ff8ad0', '#7ef0ff', '#f4f0e6'], skins = ['#f3c9a2', '#d8a47c', '#b07850'];
   for (let j = 0; j < 3; j++) for (let q = 0; q < 4; q++) {
     const t = (j + (q + 0.5) / 4) / 3;
@@ -169,7 +178,7 @@ function BD_park(ctx, c, W, H) {
       const a = ((i + 0.5 + (q % 2) * 0.5) / 330) * 2 * SIDE - SIDE, pick = rnd(), tone = rnd();
       if (pick < 0.12) continue;
       const r = BD_edge(a) + 1.5 + t * 3 * TW * 0.97, p = BD_pt(c, r * Math.sin(a), r * Math.cos(a), 3.5 + t * 3 * TH);
-      if (p[0] < -8 || p[0] > W + 8) continue;
+      if (!front([r * Math.sin(a), r * Math.cos(a), 0]) || p[0] < -8 || p[0] > W + 8) continue;
       const sz = BD_clamp((0.62 * c.F) / p[2], 1.4, 5);
       ctx.fillStyle = shirts[Math.floor(pick * 97) % shirts.length];
       ctx.fillRect(p[0] - sz / 2, p[1] - sz, sz, sz);
@@ -181,18 +190,18 @@ function BD_park(ctx, c, W, H) {
   const lift = (p, z) => [p[0], p[1], z];
   for (let i = 0; i < N; i++) {
     BD_fill(ctx, c, [w0[i], w0[i + 1], w1[i + 1], w1[i]], i % 2 ? '#1f7a52' : '#23855a');
-    if (i > 16 && i < 43 && i % 3 === 1) {
+    if ((all || (i > 16 && i < 43)) && i % 3 === 1 && front(w0[i]) && front(w0[i + 1])) {
       const quad = [lift(w0[i], 0.5), lift(w0[i + 1], 0.5), lift(w0[i + 1], R.FENCE_H - 0.5), lift(w0[i], R.FENCE_H - 0.5)];
       BD_fill(ctx, c, quad, ads[Math.floor(i / 3) % ads.length]);
-      edge(quad, Math.max(1, 0.1 * ppm(0, 122)));
+      edge(quad, Math.max(1, 0.1 * ppm(0, wy)));
       const m = BD_pt(c, (w0[i][0] + w0[i + 1][0]) / 2, (w0[i][1] + w0[i + 1][1]) / 2, R.FENCE_H / 2);
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
       ctx.beginPath(); ctx.arc(m[0], m[1], (0.7 * c.F) / m[2], 0, PI * 2); ctx.fill();
     }
   }
-  poly(w0, Math.max(1.5, 0.22 * ppm(0, 122)));
-  poly(w1, Math.max(3, 0.5 * ppm(0, 122)));
-  poly(w1, Math.max(1.4, 0.26 * ppm(0, 122)), '#ffd23f');
+  poly(w0, Math.max(1.5, 0.22 * ppm(0, wy)));
+  poly(w1, Math.max(3, 0.5 * ppm(0, wy)));
+  poly(w1, Math.max(1.4, 0.26 * ppm(0, wy)), '#ffd23f');
   // the playing surface
   const outline = BD_ring(0, 0, -PI, PI, 160), GRASS = '#4cb648', clay = '#dba463', clay2 = '#e6b577', rim = 'rgba(122,72,30,0.55)', rw = Math.max(1.5, 0.12 * ppm(0, 30));
   ctx.save();
@@ -244,6 +253,7 @@ function BD_park(ctx, c, W, H) {
   ctx.textBaseline = 'middle';
   for (const deg of [-45, -22.5, 0, 22.5, 45]) {
     const a = (deg * PI) / 180, r = BD_edge(a), x = r * Math.sin(a), y = r * Math.cos(a);
+    if (!front([x, y, 0])) continue;
     if (Math.abs(deg) === 45) {
       const p0 = BD_pt(c, x, y, 0), p1 = BD_pt(c, x, y, 13), pw = Math.max(1.5, 0.3 * ppm(x, y));
       for (const [wd, col] of [[pw + 3, BD_OUT], [pw, '#ffd23f']]) { ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke(); }
@@ -317,6 +327,13 @@ function BD_figure(ctx, x, y, h, o) {
     eL = [-0.23, 0.42]; hL = [-0.21, 0.36 - 0.13 * s]; eR = [0.23, 0.42]; hR = [0.21, 0.36 + 0.13 * s];
   } else if (pose === 'throw') {
     eR = [0.26, 0.62]; hR = [0.31, 0.84]; eL = [-0.24, 0.5]; hL = [-0.29, 0.46]; fL = [-0.15, 0.03]; kL = [-0.13, 0.15]; ball = true;
+  } else if (pose === 'crouch') {
+    drop = 0.2; kL = [-0.21, 0.15]; fL = [-0.17, 0.03]; kR = [0.21, 0.15]; fR = [0.17, 0.03];
+    eL = [-0.2, 0.52]; hL = [-0.03, 0.6]; eR = [0.22, 0.46]; hR = [0.2, 0.36];
+  } else if (pose === 'bat') {
+    kL = [-0.12, 0.15]; fL = [-0.14, 0.03]; kR = [0.12, 0.15]; fR = [0.14, 0.03]; drop = 0.02;
+    const u = BD_clamp(t, 0, 1), hx = 0.2 - 0.36 * u;
+    eL = [-0.08, 0.5]; hL = [hx - 0.02, 0.58 - 0.1 * u]; eR = [0.24, 0.48]; hR = [hx, 0.62 - 0.1 * u];
   } else if (pose === 'pitch') {
     eL = [-0.2, 0.42]; hL = [-0.03, 0.46]; eR = [0.2, 0.42]; hR = [0.04, 0.46];
     if (t > 0 && t < 0.4) { const k = Math.sin((t / 0.4) * Math.PI * 0.5); kL = [-0.11, 0.16 + 0.2 * k]; fL = [-0.05, 0.03 + 0.2 * k]; }
@@ -346,12 +363,17 @@ function BD_figure(ctx, x, y, h, o) {
   ctx.beginPath(); ctx.arc(hc[0], hc[1], hr, Math.PI * 1.04, Math.PI * 1.96); ctx.closePath();
   ctx.fillStyle = cap; ctx.fill();
   ctx.strokeStyle = BD_OUT; ctx.lineWidth = ow; ctx.lineJoin = 'round'; ctx.stroke();
-  BD_limb(ctx, [[hc[0] - hr * 0.62, hc[1] - hr * 0.1], [hc[0] + hr * 0.62, hc[1] - hr * 0.1]], hr * 0.26, ow * 0.8, BD_shade(cap, -0.25));
-  if (h >= 22) { BD_dot(ctx, [hc[0] - hr * 0.38, hc[1] + hr * 0.36], hr * 0.13, 0, BD_OUT); BD_dot(ctx, [hc[0] + hr * 0.38, hc[1] + hr * 0.36], hr * 0.13, 0, BD_OUT); }
+  if (!o.back) BD_limb(ctx, [[hc[0] - hr * 0.62, hc[1] - hr * 0.1], [hc[0] + hr * 0.62, hc[1] - hr * 0.1]], hr * 0.26, ow * 0.8, BD_shade(cap, -0.25));
+  if (o.back) { ctx.beginPath(); ctx.arc(hc[0], hc[1], hr, Math.PI * 0.82, Math.PI * 2.18); ctx.closePath(); ctx.fillStyle = cap; ctx.fill(); ctx.strokeStyle = BD_OUT; ctx.lineWidth = ow; ctx.stroke(); }
+  else if (h >= 22) { BD_dot(ctx, [hc[0] - hr * 0.38, hc[1] + hr * 0.36], hr * 0.13, 0, BD_OUT); BD_dot(ctx, [hc[0] + hr * 0.38, hc[1] + hr * 0.36], hr * 0.13, 0, BD_OUT); }
   // arms, glove on the off hand
   BD_limb(ctx, [U([-0.15, 0.55]), U(eL), U(hL)], h * 0.085, ow, col);
   BD_limb(ctx, [U([0.15, 0.55]), U(eR), U(hR)], h * 0.085, ow, col);
-  BD_dot(ctx, U(hL), h * 0.075, ow, '#b06a2c');
+  if (pose === 'bat') {
+    const ang = ((100 - 215 * BD_clamp(t, 0, 1)) * Math.PI) / 180, g = U(hR), tip = [g[0] + Math.cos(ang) * sg * h * 0.62, g[1] - Math.sin(ang) * h * 0.62];
+    BD_limb(ctx, [g, tip], h * 0.05, ow, '#e8b86a');
+    BD_dot(ctx, U(hL), h * 0.05, ow * 0.8, '#ffffff');
+  } else BD_dot(ctx, U(hL), h * 0.075, ow, '#b06a2c');
   BD_dot(ctx, U(hR), h * 0.048, ow * 0.8, o.skin || '#f3c9a2');
   if (ball) BD_dot(ctx, U([hR[0] + 0.03, hR[1] + 0.05]), h * 0.035, ow * 0.6, '#ffffff');
   if (o.label != null) BD_text(ctx, String(o.label), x, y - h * 1.02 - 9, 12, '#ffffff', 3.5);
@@ -445,18 +467,20 @@ const BD_frac = s => s.tick + s.acc / 20000;
 // ---- behind the catcher ----
 // o.user: draw the user's aids (aim ring when batting, target and gauge when pitching)
 function BD_drawPitch(ctx, c, s, m, o) {
-  const R = BBRules, Z = R.ZONE, bt = s.teams[s.batSide], ft = s.teams[s.fldSide], sel = s.sel, k4 = c.F / 4, now = o.now;
+  const R = BBRules, Z = R.ZONE, bt = s.teams[s.batSide], ft = s.teams[s.fldSide], sel = s.sel, k4 = c.F / BD_pt(c, 0, 0, Z.midZ)[2], now = o.now;
   const zp = (zx, zy) => BD_pt(c, zx * Z.halfW, 0, Z.midZ + zy * Z.halfH);
   // the defence and the runners far away, at true size
   const far = [];
-  s.fielders.forEach((f, n) => { if (n !== 1) far.push({ x: f.x, y: f.y, col: ft.color, pants: BD_pants(s, s.fldSide), cap: ft.color2, num: n ? ft.lineup[f.i] && ft.lineup[f.i].number : null, pit: n === 0, fld: true, left: n === 0 && ft.pitchers[s.mound[s.fldSide]].throws === 'L' }); });
+  const mound = c.flip < 0, tall = mound ? 1.6 : 2.3, cz = (x, y) => BD_toCam(c, x, y, 0)[2];
+  if (mound) far.push({ x: 0, y: -1.3, col: ft.color, cap: ft.color2, pants: BD_pants(s, s.fldSide), crouch: true });
+  s.fielders.forEach((f, n) => { if (n !== 1 && !(mound && n === 0)) far.push({ x: f.x, y: f.y, col: ft.color, pants: BD_pants(s, s.fldSide), cap: ft.color2, num: n ? ft.lineup[f.i] && ft.lineup[f.i].number : null, pit: n === 0, fld: true, left: n === 0 && ft.pitchers[s.mound[s.fldSide]].throws === 'L' }); });
   for (const r of s.runners) if (!r.out && !r.scored && r.from > 0) far.push({ x: r.x, y: r.y, col: bt.color, cap: bt.color2, pants: BD_pants(s, s.batSide), run: r.p !== r.target ? (r.p * 9) % 1 : null });
-  far.sort((a, b) => b.y - a.y);
+  far.sort((a, b) => cz(b.x, b.y) - cz(a.x, a.y));
   const wind = sel && sel.stage === 'windup' ? BD_clamp((BD_frac(s) - sel.at) / 30, 0, 1) * 0.75 : s.phase === 'flight' ? 1 : 0;
   for (const f of far) {
     const p = BD_pt(c, f.x, f.y, 0);
-    if (p[0] < -60 || p[0] > c.cx * 2 + 60) continue;
-    BD_figure(ctx, p[0], p[1], (2.3 * c.F) / p[2], { col: f.col || '#35517a', cap: f.cap, pants: f.pants, num: f.num, left: f.left, pose: f.pit ? 'pitch' : f.run != null ? 'run' : f.fld ? 'ready' : 'stand', t: f.pit ? wind : f.run });
+    if (cz(f.x, f.y) < 1 || p[0] < -60 || p[0] > c.cx * 2 + 60) continue;
+    BD_figure(ctx, p[0], p[1], (tall * c.F) / p[2], { col: f.col || '#35517a', cap: f.cap, pants: f.pants, num: f.num, left: f.left, pose: f.crouch ? 'crouch' : f.pit ? 'pitch' : f.run != null ? 'run' : f.fld ? 'ready' : 'stand', t: f.pit ? wind : f.run });
   }
   // strike zone
   const a = zp(-1, 1), b = zp(1, -1);
@@ -485,9 +509,9 @@ function BD_drawPitch(ctx, c, s, m, o) {
   }
   // speed of the last pitch, large, beside the zone
   if (m.speed && now - m.speed.at < 2600) {
-    const col = BD_PITCH_COL[m.speed.type] || '#ffffff', px = Math.max(20, 0.14 * k4), x = b[0] + px * 0.5, y = a[1] + px * 0.6;
+    const col = BD_PITCH_COL[m.speed.type] || '#ffffff', px = Math.max(24, 0.14 * k4), lefty = bt.lineup[s.batter].bats === 'L', flipSide = mound ? !lefty : lefty, x = flipSide ? Math.min(a[0], b[0]) - px * 0.5 : Math.max(a[0], b[0]) + px * 0.5, y = a[1] + px * 0.6;
     ctx.globalAlpha = BD_clamp((2600 - (now - m.speed.at)) / 400, 0, 1);
-    ctx.textAlign = 'left';
+    ctx.textAlign = flipSide ? 'right' : 'left';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = BD_OUT;
@@ -501,7 +525,11 @@ function BD_drawPitch(ctx, c, s, m, o) {
     ctx.globalAlpha = 1;
   }
   const B = bt.lineup[s.batter], swing = m.swingAt == null ? null : (now - m.swingAt) / BD_SWING_MS;
-  BD_batter(ctx, c, bt, B, swing, BD_pants(s, s.batSide));
+  if (mound) {
+    const bp = BD_pt(c, -0.98 * (B.bats === 'L' ? -1 : 1), 0, 0), pp = BD_pt(c, 0, R.RUBBER, 0), P = ft.pitchers[s.mound[s.fldSide]];
+    BD_figure(ctx, bp[0], bp[1], (tall * c.F) / bp[2], { col: bt.color, cap: bt.color2, pants: BD_pants(s, s.batSide), num: B.number, pose: 'bat', t: swing == null ? 0 : swing, left: B.bats !== 'L' });
+    BD_figure(ctx, pp[0], pp[1], (tall * c.F) / pp[2], { col: ft.color, cap: ft.color2, pants: BD_pants(s, s.fldSide), num: P.number, pose: 'pitch', t: wind, left: P.throws === 'L', back: true });
+  } else BD_batter(ctx, c, bt, B, swing, BD_pants(s, s.batSide));
   // the pitch, with a short tail so its bend can be read
   if (s.pitch && s.ball.mode === 'pitch') {
     const p = s.pitch, u = Math.min(1.12, (BD_frac(s) - p.t0) / (p.t1 - p.t0)), w = R.pitchAt(p, u);
@@ -627,9 +655,10 @@ function BD_drawField(ctx, c, s, m, o) {
 
 // o: { view: 'pitch' | 'field', top, bottom (pixels kept free of the action), now (ms), user (draw the user's aids) }
 function BD_draw(ctx, W, H, dpr, s, m, o) {
-  const pitch = o.view === 'pitch', c = pitch ? BD_pitchCam(W, H, o.top, o.bottom) : BD_fieldCam(W, H, o.top, o.bottom);
+  const pitch = o.view === 'pitch', mound = pitch && o.user && s.userFields, c = mound ? BD_moundCam(W, H, o.top, o.bottom) : pitch ? BD_pitchCam(W, H, o.top, o.bottom) : BD_fieldCam(W, H, o.top, o.bottom);
   if (pitch) m.pcam = c;
-  const cv = BD_layer(m, o.view, [W, H, dpr, o.top, o.bottom].join(), W, H, dpr, g => BD_park(g, c, W, H));
+  m.mound = mound;
+  const cv = BD_layer(m, mound ? 'mound' : o.view, [W, H, dpr, o.top, o.bottom].join(), W, H, dpr, g => BD_park(g, c, W, H));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(cv, 0, 0);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -101,7 +101,7 @@ function BM_view(G) {
 
 function BM_input(G) {
   const k = G.keys, c = v => Math.max(-1, Math.min(1, v));
-  return { ...G.cmd, dx: c((k.r ? 1 : 0) - (k.l ? 1 : 0) + G.stick.dx), dy: c((k.u ? 1 : 0) - (k.d ? 1 : 0) + G.stick.dy), aim: G.aim };
+  return { ...G.cmd, dx: c((k.r ? 1 : 0) - (k.l ? 1 : 0) + G.stick.dx) * (G.model.mound ? -1 : 1), dy: c((k.u ? 1 : 0) - (k.d ? 1 : 0) + G.stick.dy), aim: G.aim };
 }
 
 // Everything the DOM shows; compared as a string so React re-renders only when something changed.
