@@ -1,0 +1,500 @@
+// Match screen: steps the engine from a requestAnimationFrame loop, draws through bb-draw.js and lays the
+// scoreboard, the controls for whatever the user is doing right now, the menu and the final box score on top.
+const BM_KEYMAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
+const BM_PITCH = { fast: '직구', slider: '슬라이더', curve: '커브', change: '체인지업' };
+const BM_KEYTEXT = { clutch: '마지막 공격, 동점·역전 기회', jam: '경기 후반 실점 위기', loaded: '만루', risp: '득점권 찬스' };
+const BM_FAST_TICKS = 16;
+const BM_TOAST_MS = 1000;
+const BM_UI = {
+  bg: 'rgba(12,20,32,0.88)', ink: '#f4f6f8', mute: '#a9b4c2', gold: '#ffd84d', edge: 'rgba(255,255,255,0.24)', pad: 'rgba(12,20,32,0.72)',
+  font: "var(--font-body, 'Pretendard Variable', Pretendard, system-ui, sans-serif)",
+};
+const BM_base = b => (b >= 4 ? '홈' : b + '루');
+const BM_ip = outs => Math.floor(outs / 3) + (outs % 3 ? ' ' + (outs % 3) + '/3' : '');
+
+// [play-by-play text or null, big call or null] for one engine event
+function BM_say(G, e) {
+  const s = G.s;
+  switch (e.type) {
+    case 'inning': return [`${e.inning}회${e.top ? '초' : '말'}, ${s.teams[s.batSide].name} 공격`];
+    case 'batter': return [`${e.i + 1}번 타자 ${s.teams[e.side].lineup[e.i].name}`];
+    case 'sub': return [`투수 교체: ${s.teams[e.side].pitchers[e.pitcher].name}`];
+    case 'key': return [`승부처: ${BM_KEYTEXT[e.code] || ''}`];
+    case 'ball': return [e.balls >= 4 ? null : '볼', '볼'];
+    case 'strike': return [e.strikes >= 3 ? null : e.looking ? '스트라이크' : '헛스윙', e.looking ? '스트라이크!' : '헛스윙!'];
+    case 'foul': return ['파울', '파울'];
+    case 'walk': return ['볼넷으로 출루', '볼넷'];
+    case 'contact': return [e.la > 28 ? '높이 뜬 타구' : e.la < 6 ? '땅볼 타구' : '잘 맞은 타구'];
+    case 'catch': return ['뜬공을 잡았습니다'];
+    case 'throw': return [`${BM_base(e.base)}${e.base >= 4 ? '으로' : '로'} 송구`];
+    case 'out': return [{ k: '삼진 아웃', fly: '뜬공 아웃', force: `${BM_base(e.base)} 포스 아웃`, tag: '태그 아웃', appeal: '귀루하지 못해 아웃' }[e.kind] + (e.outs >= 3 ? ', 공수 교대' : ''), e.kind === 'k' ? '삼진!' : '아웃!'];
+    case 'hr': G.hrTick = e.tick; return ['홈런! 담장을 넘어갑니다', '홈런!'];
+    case 'hit': {
+      if (e.bases >= 4) return G.hrTick === e.tick ? null : ['그라운드 홈런!', '홈런!'];
+      const t = ['', '안타!', '2루타!', '3루타!'][e.bases];
+      return [t, t];
+    }
+    case 'fc': return ['야수 선택으로 출루'];
+    case 'run': return [`${s.teams[e.side].short} 득점 (${s.score.away} : ${s.score.home})`];
+    case 'steal': return [e.ok ? `${BM_base(e.base)} 도루 성공` : '도루 실패', e.ok ? '도루 성공!' : null];
+    case 'final': return ['경기 종료'];
+    default: return null;
+  }
+}
+
+function BM_newGame(p) {
+  const mode = p.control === 'sim' || p.control === 'intervene' ? p.control : 'direct';
+  const s = BBRules.create({ home: p.home, away: p.away, innings: p.innings, userSide: p.userSide, seed: p.seed, assist: p.assist, auto: mode !== 'direct' });
+  const G = { s, mode, taken: false, fastPref: mode !== 'direct', skip: false, keys: {}, stick: { dx: 0, dy: 0 }, aim: null, cmd: {}, evId: 0, msg: '', msgTick: -1, toast: null, pitchInfo: '', keyCard: null, lastRole: 'watch', hrTick: -1, model: BD_model() };
+  BM_apply(G);
+  return G;
+}
+// The engine's fast flag only makes sense while the computer plays the user's side.
+function BM_apply(G) {
+  G.s.fast = G.s.auto && G.fastPref;
+}
+function BM_setMode(G, mode) {
+  // handing the game to the computer starts with fast-forward on; the toggle can still turn it off
+  if (mode !== 'direct' && G.mode === 'direct') G.fastPref = true;
+  G.mode = mode;
+  G.taken = false;
+  G.skip = false;
+  BBRules.setControl(G.s, mode === 'direct' ? 'manual' : 'auto');
+  BM_apply(G);
+}
+
+function BM_events(G, now) {
+  const s = G.s;
+  for (const e of s.events) {
+    if (e.id <= G.evId) continue;
+    G.evId = e.id;
+    BD_event(G.model, e, s, now);
+    if (e.type === 'pitch') G.pitchInfo = `${BM_PITCH[e.pitch] || e.pitch} ${e.kmh}km/h`;
+    // a takeover in "intervene" lasts one plate appearance and the play that follows it
+    if ((e.type === 'batter' || e.type === 'final') && G.taken) { G.taken = false; BBRules.setControl(s, 'auto'); BM_apply(G); }
+    if (e.type === 'key' && G.mode === 'intervene' && !G.taken) { G.keyCard = e.code; G.skip = false; }
+    const t = BM_say(G, e);
+    if (!t) continue;
+    if (t[0]) { G.msg = G.msgTick === e.tick && G.msg ? G.msg + ' · ' + t[0] : t[0]; G.msgTick = e.tick; }
+    if (t[1] && !s.fast) G.toast = { text: t[1], until: now + BM_TOAST_MS };
+  }
+}
+
+function BM_role(G) {
+  const s = G.s;
+  let r = 'watch';
+  if (s.phase === 'final') r = 'final';
+  else if (s.phase === 'dead') r = G.lastRole;
+  else if (s.userBats) r = s.phase === 'play' ? 'run' : 'bat';
+  else if (s.userFields) r = s.phase === 'play' ? 'field' : s.phase === 'pitch' ? 'pitch' : 'wait';
+  G.lastRole = r === 'final' ? 'watch' : r;
+  return r;
+}
+// Fast auto play is watched from above; otherwise the camera follows the phase.
+function BM_view(G) {
+  const s = G.s;
+  if (s.auto && s.fast) return 'field';
+  if (s.phase === 'pitch' || s.phase === 'flight') return (G.view = 'pitch');
+  if (s.phase === 'play') return (G.view = 'field');
+  return G.view || 'pitch';
+}
+
+function BM_input(G) {
+  const k = G.keys, c = v => Math.max(-1, Math.min(1, v));
+  return { ...G.cmd, dx: c((k.r ? 1 : 0) - (k.l ? 1 : 0) + G.stick.dx), dy: c((k.u ? 1 : 0) - (k.d ? 1 : 0) + G.stick.dy), aim: G.aim };
+}
+
+// Everything the DOM shows; compared as a string so React re-renders only when something changed.
+function BM_hud(G, now) {
+  const s = G.s, role = BM_role(G), bt = s.teams[s.batSide], ft = s.teams[s.fldSide], B = bt.lineup[s.batter], P = ft.pitchers[s.mound[s.fldSide]];
+  const bl = s.box && s.box[s.batSide].bat[s.batter], pl = s.box && s.box[s.fldSide].pit[s.mound[s.fldSide]];
+  const free = b => !s.runners.some(r => r.from === b), choosing = s.phase === 'pitch' && s.sel && s.sel.stage !== 'windup';
+  return {
+    role, view: BM_view(G), final: s.phase === 'final', inning: s.inning, top: s.top, outs: s.outs, balls: s.balls, strikes: s.strikes,
+    home: s.score.home, away: s.score.away, bases: s.bases.map(b => b != null), batSide: s.batSide,
+    batter: `${s.batter + 1}번 ${B.name}`, batLine: bl ? `${bl.ab}타수 ${bl.h}안타` : '', pitcher: P.name,
+    pitLine: pl ? `투구 ${pl.np} · 체력 ${Math.round((1 - BBRules.fatigue(s)) * 100)}%` : '',
+    stage: s.sel ? s.sel.stage : '', selType: s.sel ? s.sel.type : '', pitches: P.pitches || [], auto: s.auto, fast: G.fastPref, mode: G.mode, taken: G.taken,
+    aField: s.assist.field, aRun: s.assist.run, msg: G.msg, pitchInfo: G.pitchInfo, toast: G.toast && now < G.toast.until ? G.toast.text : '', keyCard: G.keyCard,
+    runners: role === 'run' ? s.runners.filter(r => !r.out && !r.scored).map(r => r.from) : [],
+    canSteal: role === 'bat' && choosing && s.runners.some(r => r.from < 3 && r.from > 0 && free(r.from + 1)), stealing: s.runners.some(r => r.steal),
+    canThrow: role === 'field' && !!s.prompt,
+    relief: s.fldSide === s.user && (s.phase === 'dead' || choosing) ? s.teams[s.user].pitchers.map((p, i) => ({ id: p.id, name: p.name, i })).filter(p => !s.used[s.user].includes(p.i)) : null,
+  };
+}
+
+// ---- small DOM pieces ----
+// Game buttons act on pointer down: no focus (so Space never re-triggers them) and no tap delay.
+function BM_Btn({ id, label, sub, onPress, disabled, round, tone, style }) {
+  return (
+    <button data-bm={id} disabled={disabled} onPointerDown={e => { e.preventDefault(); if (!disabled) onPress(); }} onContextMenu={e => e.preventDefault()}
+      style={{
+        minWidth: 48, minHeight: 48, padding: round ? 0 : '6px 12px', borderRadius: round ? '50%' : 12, border: `1.5px solid ${tone === 'gold' ? BM_UI.gold : BM_UI.edge}`,
+        background: tone === 'gold' ? 'rgba(255,216,77,0.92)' : BM_UI.pad, color: tone === 'gold' ? '#1b2430' : BM_UI.ink, opacity: disabled ? 0.45 : 1,
+        fontFamily: BM_UI.font, fontWeight: 800, fontSize: 15, lineHeight: 1.15, cursor: disabled ? 'default' : 'pointer', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none',
+        WebkitTapHighlightColor: 'transparent', boxSizing: 'border-box', whiteSpace: 'nowrap', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(3px)', ...style,
+      }}>
+      <span>{label}</span>
+      {sub && <span style={{ fontSize: 11, fontWeight: 600, opacity: 0.75 }}>{sub}</span>}
+    </button>
+  );
+}
+
+// Thumb stick: writes -1..1 into G.stick (+dy is up the screen, toward the outfield).
+function BM_Stick({ G, size }) {
+  const [knob, setKnob] = React.useState([0, 0]);
+  const set = (dx, dy) => { G.stick.dx = dx; G.stick.dy = dy; setKnob([dx, dy]); };
+  const move = e => {
+    const r = e.currentTarget.getBoundingClientRect(), R = r.width / 2;
+    let dx = (e.clientX - r.left - R) / (R * 0.7), dy = -(e.clientY - r.top - R) / (R * 0.7);
+    const len = Math.hypot(dx, dy);
+    if (len < 0.18) return set(0, 0);
+    if (len > 1) { dx /= len; dy /= len; }
+    set(dx, dy);
+  };
+  React.useEffect(() => () => { G.stick.dx = G.stick.dy = 0; }, []);
+  return (
+    <div data-bm="stick" aria-label="방향 스틱" onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); move(e); }}
+      onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) move(e); }} onPointerUp={() => set(0, 0)} onPointerCancel={() => set(0, 0)} onLostPointerCapture={() => set(0, 0)}
+      style={{ width: size, height: size, borderRadius: '50%', background: BM_UI.pad, border: `1.5px solid ${BM_UI.edge}`, position: 'relative', touchAction: 'none', backdropFilter: 'blur(3px)' }}>
+      <div style={{ position: 'absolute', left: '50%', top: '50%', width: size * 0.42, height: size * 0.42, marginLeft: -size * 0.21, marginTop: -size * 0.21, borderRadius: '50%', background: 'rgba(244,246,248,0.85)', transform: `translate(${knob[0] * size * 0.26}px, ${-knob[1] * size * 0.26}px)`, pointerEvents: 'none' }} />
+    </div>
+  );
+}
+
+function BM_Dots({ label, n, max, col }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+      <span style={{ width: 11, fontSize: 11, fontWeight: 800, color: BM_UI.mute }}>{label}</span>
+      {Array.from({ length: max }, (_, i) => <span key={i} style={{ width: 9, height: 9, borderRadius: '50%', background: i < n ? col : 'rgba(255,255,255,0.16)' }} />)}
+    </div>
+  );
+}
+
+function BM_Score({ h, teams, narrow, onMenu, innerRef }) {
+  const row = side => (
+    <React.Fragment>
+      <span style={{ fontSize: 9, color: BM_UI.gold, visibility: h.batSide === side && !h.final ? 'visible' : 'hidden' }}>▶</span>
+      <span style={{ width: 10, height: 10, borderRadius: 3, background: teams[side].color || '#888', border: '1px solid rgba(255,255,255,0.5)' }} />
+      <span style={{ fontWeight: 800, letterSpacing: 0.5 }}>{teams[side].short}</span>
+      <span data-bm={'score-' + side} style={{ fontWeight: 800, fontSize: 20, fontVariantNumeric: 'tabular-nums', textAlign: 'right', minWidth: 22 }}>{h[side]}</span>
+    </React.Fragment>
+  );
+  const base = (x, y, on) => <rect x={x - 6} y={y - 6} width="12" height="12" transform={`rotate(45 ${x} ${y})`} fill={on ? BM_UI.gold : 'rgba(255,255,255,0.16)'} stroke="rgba(255,255,255,0.5)" strokeWidth="1" />;
+  return (
+    <div ref={innerRef} data-bm="scoreboard" style={{
+      position: 'absolute', left: 0, right: 0, top: 0, boxSizing: 'border-box', background: `linear-gradient(${BM_UI.bg}, rgba(12,20,32,0.74))`, color: BM_UI.ink, fontFamily: BM_UI.font, fontSize: 14,
+      padding: 'max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left))', display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: narrow ? 10 : 18, rowGap: 4,
+    }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'auto auto auto auto', columnGap: 6, rowGap: 1, alignItems: 'center' }}>{row('away')}{row('home')}</div>
+      <div style={{ textAlign: 'center', fontWeight: 800, lineHeight: 1.1 }}>
+        <div style={{ fontSize: 10, color: h.top ? BM_UI.gold : 'rgba(255,255,255,0.25)' }}>▲</div>
+        <div data-bm="inning">{h.inning}회{h.top ? '초' : '말'}</div>
+        <div style={{ fontSize: 10, color: h.top ? 'rgba(255,255,255,0.25)' : BM_UI.gold }}>▼</div>
+      </div>
+      <svg width="46" height="40" viewBox="0 0 46 40" aria-label="주자">{base(23, 10, h.bases[1])}{base(9, 24, h.bases[2])}{base(37, 24, h.bases[0])}</svg>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <BM_Dots label="B" n={h.balls} max={3} col="#58c26b" />
+        <BM_Dots label="S" n={h.strikes} max={2} col={BM_UI.gold} />
+        <BM_Dots label="O" n={h.outs} max={2} col="#ff6b5e" />
+      </div>
+      <div style={{ flex: '1 1 150px', minWidth: 0, fontSize: 13, lineHeight: 1.35, order: narrow ? 5 : 0 }}>
+        <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><span style={{ color: BM_UI.mute }}>타 </span><b>{h.batter}</b> <span style={{ color: BM_UI.mute }}>{h.batLine}</span></div>
+        <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><span style={{ color: BM_UI.mute }}>투 </span><b>{h.pitcher}</b> <span style={{ color: BM_UI.mute }}>{h.pitLine}</span></div>
+      </div>
+      <button data-bm="menu" onClick={e => { e.currentTarget.blur(); onMenu(); }} style={{ marginLeft: 'auto', minWidth: 56, minHeight: 44, borderRadius: 10, border: `1.5px solid ${BM_UI.edge}`, background: 'rgba(255,255,255,0.08)', color: BM_UI.ink, fontFamily: BM_UI.font, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>메뉴</button>
+      <div style={{ flex: '1 1 100%', order: 6, display: 'flex', gap: 10, alignItems: 'baseline', fontSize: 13, minHeight: 18 }}>
+        <span data-bm="line" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600 }}>{h.msg}</span>
+        <span data-bm="pitchinfo" style={{ color: BM_UI.gold, fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{h.pitchInfo}</span>
+      </div>
+    </div>
+  );
+}
+
+function BM_Controls({ G, h, touch }) {
+  const cmd = o => Object.assign(G.cmd, o), edge = 'calc(12px + env(safe-area-inset-bottom))';
+  const left = { position: 'absolute', left: 'calc(12px + env(safe-area-inset-left))', bottom: edge }, right = { position: 'absolute', right: 'calc(12px + env(safe-area-inset-right))', bottom: edge };
+  const hint = t => !touch && <div style={{ ...left, color: BM_UI.ink, background: BM_UI.pad, borderRadius: 10, padding: '6px 10px', fontFamily: BM_UI.font, fontSize: 13, fontWeight: 600 }}>{t}</div>;
+  const stick = touch && <div style={left}><BM_Stick G={G} size={132} /></div>;
+  if (h.role === 'bat') return (
+    <React.Fragment>
+      {stick}{hint('방향키: 조준 · Space: 스윙 · R: 도루')}
+      <div style={{ ...right, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
+        {(h.canSteal || h.stealing) && <BM_Btn id="steal" label={h.stealing ? '도루 준비' : '도루'} disabled={h.stealing} onPress={() => cmd({ steal: true })} />}
+        <BM_Btn id="swing" label="스윙" round tone="gold" onPress={() => cmd({ press: true })} style={{ width: 104, height: 104, fontSize: 22 }} />
+      </div>
+    </React.Fragment>
+  );
+  if (h.role === 'pitch') return (
+    <React.Fragment>
+      {stick}{hint('숫자: 구종 · 방향키: 코스 · Space: 투구, 한 번 더 눌러 게이지 멈춤')}
+      <div style={{ ...right, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'auto auto', gap: 6 }}>
+          {h.pitches.map((p, i) => <BM_Btn key={p} id={'pitch-' + p} label={`${i + 1} ${BM_PITCH[p] || p}`} tone={h.selType === p ? 'gold' : null} disabled={h.stage !== 'choose'} onPress={() => cmd({ pitch: p })} style={{ fontSize: 14, minHeight: 44 }} />)}
+        </div>
+        <BM_Btn id="throw-pitch" label={h.stage === 'gauge' ? '멈춤!' : '투구'} round tone="gold" disabled={h.stage === 'windup'} onPress={() => cmd({ press: true })} style={{ width: 96, height: 96, fontSize: 21 }} />
+      </div>
+    </React.Fragment>
+  );
+  if (h.role === 'field') {
+    const tb = (n, st) => <BM_Btn id={'throw-' + n} label={BM_base(n)} sub={touch ? null : String(n)} tone={h.canThrow ? 'gold' : null} onPress={() => cmd({ throw: n })} style={{ position: 'absolute', width: 58, height: 58, ...st }} />;
+    return (
+      <React.Fragment>
+        {!h.aField && stick}{hint(h.aField ? '숫자 1~4: 송구할 곳 (수비 보조 켜짐)' : '방향키: 야수 이동 · 숫자 1~4: 1루/2루/3루/홈 송구')}
+        <div style={{ ...right, width: 176, height: 176 }}>{tb(2, { left: 59, top: 0 })}{tb(3, { left: 0, top: 59 })}{tb(1, { left: 118, top: 59 })}{tb(4, { left: 59, top: 118 })}</div>
+      </React.Fragment>
+    );
+  }
+  if (h.role === 'run') return h.aRun ? hint('주루 보조 켜짐: 주자가 알아서 뜁니다') : (
+    <React.Fragment>
+      {hint('F: 모두 진루 · B: 모두 귀루')}
+      <div style={{ ...left, bottom: touch ? edge : 'calc(56px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {h.runners.slice().sort((a, b) => b - a).map(f => (
+          <div key={f} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <span style={{ width: 44, color: BM_UI.ink, fontFamily: BM_UI.font, fontWeight: 800, fontSize: 13, textShadow: '0 1px 3px #000' }}>{f ? f + '루' : '타자'}</span>
+            <BM_Btn id={'back-' + f} label="귀루" onPress={() => cmd({ back: f })} style={{ minHeight: 44, fontSize: 13 }} />
+            <BM_Btn id={'go-' + f} label="진루" onPress={() => cmd({ go: f })} style={{ minHeight: 44, fontSize: 13 }} />
+          </div>
+        ))}
+      </div>
+      <div style={{ ...right, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <BM_Btn id="run-go" label="모두 진루" tone="gold" onPress={() => cmd({ run: 'go' })} style={{ width: 128, minHeight: 58, fontSize: 17 }} />
+        <BM_Btn id="run-back" label="모두 귀루" onPress={() => cmd({ run: 'back' })} style={{ width: 128, minHeight: 58, fontSize: 17 }} />
+      </div>
+    </React.Fragment>
+  );
+  return null;
+}
+
+function BM_Toggle({ id, label, note, on, onChange }) {
+  return (
+    <button data-bm={id} role="switch" aria-checked={on} onClick={() => onChange(!on)} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 48, padding: '6px 12px', borderRadius: 10, border: `1px solid ${BM_UI.edge}`, background: 'rgba(255,255,255,0.05)', color: BM_UI.ink, fontFamily: BM_UI.font, fontSize: 15, fontWeight: 700, textAlign: 'left', cursor: 'pointer' }}>
+      <span style={{ flex: 1 }}>{label}{note && <span style={{ display: 'block', fontSize: 12, fontWeight: 500, color: BM_UI.mute }}>{note}</span>}</span>
+      <span style={{ width: 44, height: 26, borderRadius: 13, background: on ? '#58c26b' : 'rgba(255,255,255,0.2)', position: 'relative', flex: 'none' }}>
+        <span style={{ position: 'absolute', top: 3, left: on ? 21 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left .12s' }} />
+      </span>
+    </button>
+  );
+}
+
+const BM_panel = { background: '#111c2b', color: BM_UI.ink, fontFamily: BM_UI.font, borderRadius: 16, border: `1px solid ${BM_UI.edge}`, boxShadow: '0 12px 40px rgba(0,0,0,0.5)', boxSizing: 'border-box' };
+const BM_shade = { position: 'absolute', inset: 0, background: 'rgba(5,10,18,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom))', boxSizing: 'border-box' };
+const BM_plain = { minHeight: 48, padding: '8px 14px', borderRadius: 10, border: `1px solid ${BM_UI.edge}`, background: 'rgba(255,255,255,0.08)', color: BM_UI.ink, fontFamily: BM_UI.font, fontSize: 15, fontWeight: 800, cursor: 'pointer' };
+const BM_primary = { ...BM_plain, background: BM_UI.gold, color: '#1b2430', border: `1px solid ${BM_UI.gold}` };
+
+function BM_Menu({ G, h, onClose, onQuit, refresh }) {
+  const [ask, setAsk] = React.useState(false);
+  const modes = [['direct', '직접 하기'], ['intervene', '승부처만 직접'], ['sim', '컴퓨터에 맡기기']];
+  return (
+    <div data-bm="menu-panel" style={BM_shade}>
+      <div data-bb-scroll style={{ ...BM_panel, width: 'min(420px, 100%)', maxHeight: '100%', overflowY: 'auto', touchAction: 'pan-y', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ fontSize: 18, fontWeight: 800 }}>경기 메뉴</div>
+        <div style={{ fontSize: 12, color: BM_UI.mute, fontWeight: 700 }}>조작</div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {modes.map(([m, t]) => <button key={m} data-bm={'mode-' + m} aria-pressed={h.mode === m} onClick={() => { BM_setMode(G, m); refresh(); }} style={{ ...(h.mode === m ? BM_primary : BM_plain), flex: 1, padding: '8px 4px', fontSize: 14 }}>{t}</button>)}
+        </div>
+        <BM_Toggle id="fast" label="빠르게 넘기기" note="컴퓨터가 대신 하는 동안 쉬는 시간 없이 진행" on={h.fast} onChange={v => { G.fastPref = v; BM_apply(G); refresh(); }} />
+        <BM_Toggle id="assist-field" label="수비 보조" note="야수가 알아서 공을 쫓고, 던질 곳만 고릅니다" on={h.aField} onChange={v => { G.s.assist.field = v; refresh(); }} />
+        <BM_Toggle id="assist-run" label="주루 보조" note="주자가 알아서 뜁니다 (도루는 직접)" on={h.aRun} onChange={v => { G.s.assist.run = v; refresh(); }} />
+        <div style={{ fontSize: 12, color: BM_UI.mute, fontWeight: 700 }}>투수 교체</div>
+        {h.relief && h.relief.length ? (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {h.relief.map(p => <button key={p.i} data-bm={'relief-' + p.i} onClick={() => { BBRules.changePitcher(G.s, p.id); refresh(); }} style={{ ...BM_plain, flex: '1 1 120px' }}>{p.name}</button>)}
+          </div>
+        ) : <div style={{ fontSize: 13, color: BM_UI.mute }}>{h.relief ? '남은 투수가 없습니다.' : '우리 팀 수비 중, 투구 전에만 바꿀 수 있습니다.'}</div>}
+        <button data-bm="resume" onClick={onClose} style={{ ...BM_primary, marginTop: 6 }}>계속하기</button>
+        {ask ? (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ flex: '1 1 160px', fontSize: 14 }}>정말 그만둘까요? 이 경기 결과는 남지 않습니다.</span>
+            <button data-bm="quit-yes" onClick={onQuit} style={{ ...BM_plain, background: '#b5342c', border: '1px solid #b5342c' }}>그만두기</button>
+            <button data-bm="quit-no" onClick={() => setAsk(false)} style={BM_plain}>취소</button>
+          </div>
+        ) : <button data-bm="quit" onClick={() => setAsk(true)} style={{ ...BM_plain, color: '#ff9b90' }}>경기 그만두기</button>}
+      </div>
+    </div>
+  );
+}
+
+function BM_Final({ sum, teams, onOk }) {
+  const u = sum.userSide, n = Math.max(sum.lines.home.length, sum.lines.away.length), won = sum.winner === u, draw = sum.winner === 'draw';
+  const th = { padding: '4px 6px', fontWeight: 700, color: BM_UI.mute, fontSize: 12, textAlign: 'right', whiteSpace: 'nowrap' }, td = { padding: '4px 6px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
+  const name = { ...td, textAlign: 'left', fontWeight: 700 }, table = { borderCollapse: 'collapse', width: '100%', fontSize: 14 }, wrap = { overflowX: 'auto', touchAction: 'pan-x pan-y' };
+  const pit = sum.pitching[u].filter((p, i) => p.np > 0 || i === 0);
+  return (
+    <div data-bm="final" style={{ ...BM_shade, background: 'rgba(5,10,18,0.78)' }}>
+      <div data-bb-scroll style={{ ...BM_panel, width: 'min(640px, 100%)', maxHeight: '100%', overflowY: 'auto', touchAction: 'pan-y', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+          <span data-bm="result" style={{ fontSize: 24, fontWeight: 800, color: won ? BM_UI.gold : BM_UI.ink }}>{draw ? '무승부' : won ? '승리!' : '패배'}</span>
+          <span data-bm="final-score" style={{ fontSize: 18, fontWeight: 700 }}>{teams.away.name} {sum.score.away} : {sum.score.home} {teams.home.name}</span>
+        </div>
+        <div data-bb-scroll style={wrap}>
+          <table style={table}>
+            <thead><tr><th style={{ ...th, textAlign: 'left' }}>팀</th>{Array.from({ length: n }, (_, i) => <th key={i} style={th}>{i + 1}</th>)}<th style={{ ...th, color: BM_UI.ink }}>R</th><th style={{ ...th, color: BM_UI.ink }}>H</th></tr></thead>
+            <tbody>
+              {['away', 'home'].map(side => (
+                <tr key={side} style={{ borderTop: `1px solid ${BM_UI.edge}`, background: side === u ? 'rgba(255,216,77,0.08)' : 'none' }}>
+                  <td style={name}>{teams[side].short}</td>
+                  {Array.from({ length: n }, (_, i) => <td key={i} style={td}>{sum.lines[side][i] != null ? sum.lines[side][i] : 'x'}</td>)}
+                  <td style={{ ...td, fontWeight: 800 }}>{sum.score[side]}</td><td style={{ ...td, fontWeight: 800 }}>{sum.teams[side].hits}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ fontSize: 13, fontWeight: 800, color: BM_UI.mute }}>{teams[u].name} 타자</div>
+        <div data-bb-scroll style={wrap}>
+          <table style={table}>
+            <thead><tr><th style={{ ...th, textAlign: 'left' }}>타자</th>{['타수', '안타', '홈런', '타점', '득점', '볼넷', '삼진'].map(t => <th key={t} style={th}>{t}</th>)}</tr></thead>
+            <tbody>{sum.batting[u].map((b, i) => <tr key={i} style={{ borderTop: `1px solid ${BM_UI.edge}` }}><td style={name}>{i + 1}. {b.name}</td>{[b.ab, b.h, b.hr, b.rbi, b.r, b.bb, b.k].map((v, j) => <td key={j} style={td}>{v}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+        <div style={{ fontSize: 13, fontWeight: 800, color: BM_UI.mute }}>{teams[u].name} 투수</div>
+        <div data-bb-scroll style={wrap}>
+          <table style={table}>
+            <thead><tr><th style={{ ...th, textAlign: 'left' }}>투수</th>{['이닝', '투구', '피안타', '실점', '삼진', '볼넷'].map(t => <th key={t} style={th}>{t}</th>)}</tr></thead>
+            <tbody>{pit.map((p, i) => <tr key={i} style={{ borderTop: `1px solid ${BM_UI.edge}` }}><td style={name}>{p.name}</td>{[BM_ip(p.outs), p.np, p.h, p.r, p.k, p.bb].map((v, j) => <td key={j} style={td}>{v}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+        <button data-bm="finish" onClick={onOk} style={BM_primary}>확인</button>
+      </div>
+    </div>
+  );
+}
+
+function BBMatch(props) {
+  const rootRef = React.useRef(null), canvasRef = React.useRef(null), scoreRef = React.useRef(null), gRef = React.useRef(null), doneRef = React.useRef(false);
+  if (!gRef.current) BBMatch.last = gRef.current = BM_newGame(props);
+  const G = gRef.current;
+  const [h, setH] = React.useState(() => BM_hud(G, 0));
+  const [menu, setMenu] = React.useState(false);
+  const [size, setSize] = React.useState([0, 0]);
+  const menuRef = React.useRef(false);
+  menuRef.current = menu;
+  const sigRef = React.useRef('');
+  const refresh = () => { const n = BM_hud(G, performance.now()); sigRef.current = JSON.stringify(n); setH(n); };
+  const touch = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || (size[0] > 0 && size[0] < 820);
+  const touchRef = React.useRef(touch);
+  touchRef.current = touch;
+
+  React.useEffect(() => {
+    const root = rootRef.current, cv = canvasRef.current, ctx = cv.getContext('2d');
+    let raf = 0, last = performance.now(), W = 0, H = 0, dpr = 1;
+    const fit = () => {
+      W = root.clientWidth; H = root.clientHeight; dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
+      setSize([W, H]);
+    };
+    const frame = now => {
+      raf = requestAnimationFrame(frame);
+      const s = G.s, dt = Math.min(100, now - last);
+      last = now;
+      // nothing moves under the menu, a key-moment card, the final screen or a hidden tab
+      if (!menuRef.current && !G.keyCard && !document.hidden && s.phase !== 'final') {
+        if (s.auto && s.fast) {
+          for (let n = G.skip ? 400000 : BM_FAST_TICKS; n > 0 && s.phase !== 'final' && !G.keyCard && s.auto; n--) { BBRules.step(s, null, BBRules.DT_MS); BM_events(G, now); }
+        } else {
+          BBRules.step(s, BM_input(G), dt);
+          G.cmd = {};
+          BM_events(G, now);
+        }
+        if (s.phase === 'final') G.skip = false;
+      }
+      const hud = BM_hud(G, now), sig = JSON.stringify(hud);
+      if (sig !== sigRef.current) { sigRef.current = sig; setH(hud); }
+      if (!W || !H) return;
+      const top = scoreRef.current ? scoreRef.current.offsetHeight : 0, bottom = touchRef.current && H > W ? 204 : 12;
+      BD_draw(ctx, W, H, dpr, s, G.model, { view: hud.view, top, bottom, now, user: !s.auto });
+    };
+    const ro = new ResizeObserver(fit);
+    ro.observe(root);
+    fit();
+    raf = requestAnimationFrame(frame);
+
+    const down = e => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.code === 'Escape') { if (G.s.phase !== 'final') setMenu(v => !v); return; }
+      if (menuRef.current || G.keyCard || G.s.phase === 'final' || (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
+      const dir = BM_KEYMAP[e.code], s = G.s, role = G.lastRole, digit = /^(Digit|Numpad)[1-4]$/.test(e.code) ? +e.code.slice(-1) : 0;
+      if (dir) G.keys[dir] = true;
+      else if (e.code === 'Space') { if (!e.repeat) G.cmd.press = true; }
+      else if (digit && role === 'pitch') { const P = s.teams[s.fldSide].pitchers[s.mound[s.fldSide]]; if (P.pitches[digit - 1]) G.cmd.pitch = P.pitches[digit - 1]; }
+      else if (digit && role === 'field') G.cmd.throw = digit;
+      else if (e.code === 'KeyF') G.cmd.run = 'go';
+      else if (e.code === 'KeyB') G.cmd.run = 'back';
+      else if (e.code === 'KeyR') G.cmd.steal = true;
+      else return;
+      e.preventDefault();
+    };
+    const up = e => { const dir = BM_KEYMAP[e.code]; if (dir) G.keys[dir] = false; };
+    const clear = () => { G.keys = {}; G.aim = null; };
+    // the page must not scroll or zoom under the game; lists inside panels still scroll
+    const still = e => { if (!(e.target.closest && e.target.closest('[data-bb-scroll]'))) e.preventDefault(); };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', clear);
+    root.addEventListener('touchmove', still, { passive: false });
+    root.addEventListener('gesturestart', still);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', clear);
+      root.removeEventListener('touchmove', still);
+      root.removeEventListener('gesturestart', still);
+    };
+  }, []);
+
+  // dragging on the picture puts the aim point or the pitch target under the finger
+  const aimAt = e => {
+    const c = G.model.pcam, r = e.currentTarget.getBoundingClientRect();
+    if (!c || h.view !== 'pitch' || (h.role !== 'bat' && h.role !== 'pitch')) return;
+    G.aim = BD_zoneFromScreen(c, e.clientX - r.left, e.clientY - r.top);
+  };
+  const endAim = () => { G.aim = null; };
+  const card = (code, take) => {
+    G.keyCard = null;
+    if (take) { G.taken = true; BBRules.setControl(G.s, 'manual'); BM_apply(G); }
+    refresh();
+  };
+  const finish = () => { if (doneRef.current) return; doneRef.current = true; if (props.onFinish) props.onFinish(BBRules.summary(G.s)); };
+  const wide = { position: 'absolute', left: 0, right: 0, display: 'flex', justifyContent: 'center', pointerEvents: 'none' };
+
+  return (
+    <div ref={rootRef} data-bm="root" style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: '#101820', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', overscrollBehavior: 'none' }}>
+      <canvas ref={canvasRef} data-bm="canvas" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); aimAt(e); }} onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) aimAt(e); }}
+        onPointerUp={endAim} onPointerCancel={endAim} onLostPointerCapture={endAim} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
+      <BM_Score h={h} teams={G.s.teams} narrow={size[0] < 640} onMenu={() => setMenu(true)} innerRef={scoreRef} />
+      {h.toast && !h.final && (
+        <div style={{ ...wide, top: '30%' }}>
+          <div data-bm="toast" style={{ padding: '8px 22px', borderRadius: 14, background: 'rgba(12,20,32,0.82)', color: BM_UI.gold, fontFamily: BM_UI.font, fontWeight: 800, fontSize: 30, letterSpacing: 1, textShadow: '0 2px 6px rgba(0,0,0,0.5)' }}>{h.toast}</div>
+        </div>
+      )}
+      {!h.final && !menu && !h.keyCard && (h.auto ? (
+        <div style={{ ...wide, bottom: 'calc(12px + env(safe-area-inset-bottom))', gap: 8, flexWrap: 'wrap', pointerEvents: 'auto', padding: '0 10px' }}>
+          <BM_Btn id="fast-toggle" label={h.fast ? '빠르게: 켬' : '빠르게: 끔'} onPress={() => { G.fastPref = !G.fastPref; BM_apply(G); }} />
+          {h.fast && <BM_Btn id="skip" label={h.mode === 'intervene' ? '다음 승부처까지' : '끝까지 넘기기'} onPress={() => { G.skip = true; }} />}
+          <BM_Btn id="take" label="직접 하기" tone="gold" onPress={() => BM_setMode(G, 'direct')} />
+        </div>
+      ) : <BM_Controls G={G} h={h} touch={touch} />)}
+      {h.taken && !h.final && <div style={{ ...wide, top: (scoreRef.current ? scoreRef.current.offsetHeight : 90) + 6 }}><span style={{ padding: '3px 10px', borderRadius: 10, background: 'rgba(255,216,77,0.9)', color: '#1b2430', fontFamily: BM_UI.font, fontSize: 12, fontWeight: 800 }}>승부처 직접 조작 중</span></div>}
+      {h.keyCard && !h.final && (
+        <div data-bm="key-card" style={BM_shade}>
+          <div style={{ ...BM_panel, width: 'min(360px, 100%)', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: BM_UI.gold }}>승부처</div>
+            <div style={{ fontSize: 20, fontWeight: 800 }}>{BM_KEYTEXT[h.keyCard] || h.keyCard}</div>
+            <div style={{ fontSize: 14, color: BM_UI.mute }}>{h.inning}회{h.top ? '초' : '말'} · {h.outs}아웃 · {G.s.teams.away.short} {h.away} : {h.home} {G.s.teams.home.short}<br />{G.s.batSide === G.s.user ? '우리 공격' : '우리 수비'}: {h.batter} 타석</div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button data-bm="key-take" onClick={() => card(h.keyCard, true)} style={{ ...BM_primary, flex: 1 }}>직접 하기</button>
+              <button data-bm="key-pass" onClick={() => card(h.keyCard, false)} style={{ ...BM_plain, flex: 1 }}>계속 맡기기</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {menu && !h.final && <BM_Menu G={G} h={h} refresh={refresh} onClose={() => setMenu(false)} onQuit={() => { setMenu(false); if (props.onExit) props.onExit(); }} />}
+      {h.final && <BM_Final sum={BBRules.summary(G.s)} teams={G.s.teams} onOk={finish} />}
+    </div>
+  );
+}
+
+Object.assign(window, { BBMatch });

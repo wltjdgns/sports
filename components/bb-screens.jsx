@@ -1,0 +1,508 @@
+// Shared pieces of the club screens, the account row, club creation, the home screen and the stand-in match.
+const BS_COLORS = ['#1f6feb', '#c0392b', '#1e8449', '#d68910', '#6c3483', '#0e7c86', '#34495e', '#d6336c'];
+const BS_COLORS2 = ['#ffffff', '#f7dc6f', '#111a24'];
+const BS_POS = { C: '포수', '1B': '1루수', '2B': '2루수', '3B': '3루수', SS: '유격수', LF: '좌익수', CF: '중견수', RF: '우익수', DH: '지명타자', P: '투수' };
+const BS_STAT = { contact: '컨택', power: '파워', eye: '선구안', speed: '주루', field: '수비', arm: '어깨', velo: '구속', control: '제구', stuff: '구위', stamina: '체력' };
+const BS_PITCH = { fast: '직구', slider: '슬라이더', curve: '커브', change: '체인지업' };
+const BS_HAND = { R: '우', L: '좌' };
+
+const BS_num = v => (Number.isFinite(v) ? v.toLocaleString('ko-KR') : '-');
+const BS_overall = p => {
+  const stats = BBClub.upgradableStats(p);
+  return Math.round(stats.reduce((a, k) => a + p[k], 0) / stats.length);
+};
+// Nine batters and the starter: the side that takes the field.
+const BS_teamOverall = t => Math.round([...t.lineup, t.pitchers[0]].reduce((a, p) => a + BS_overall(p), 0) / 10);
+const BS_team = (club, id) => (id === 'me' ? club : club.season.teams.find(t => t.id === id));
+const BS_rank = club => {
+  const rows = BBClub.standings(club), i = rows.findIndex(r => r.me);
+  return { rank: i + 1, row: rows[i] };
+};
+
+const BS_card = { background: 'var(--paper-warm)', border: '1px solid var(--hairline)', borderRadius: 14, boxSizing: 'border-box' };
+const BS_note = { fontSize: 14, lineHeight: 1.5, color: 'var(--ink-mute)', margin: 0, wordBreak: 'keep-all' };
+const BS_label = { fontSize: 13, fontWeight: 700, color: 'var(--ink-mute)', letterSpacing: '0.02em' };
+const BS_input = {
+  padding: '10px 12px', minHeight: 48, borderRadius: 10, border: '1px solid var(--hairline)', fontSize: 16, fontFamily: 'inherit',
+  background: 'var(--paper)', color: 'var(--ink)', boxSizing: 'border-box', width: '100%', minWidth: 0,
+};
+const BS_tnum = { fontVariantNumeric: 'tabular-nums' };
+
+function BS_Button({ children, variant = 'primary', disabled = false, onClick, style, ...rest }) {
+  const [bg, color, border] = {
+    primary: ['var(--accent)', 'var(--accent-ink)', 'var(--accent)'],
+    secondary: ['var(--paper-raise)', 'var(--ink)', 'var(--hairline)'],
+    ghost: ['transparent', 'var(--ink-soft)', 'var(--hairline)'],
+    danger: ['transparent', 'var(--danger)', 'var(--danger)'],
+  }[variant];
+  return (
+    <button disabled={disabled} onClick={onClick} {...rest} style={{
+      display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '10px 14px', minHeight: 48, width: '100%',
+      fontFamily: 'var(--font-body)', fontSize: 16, fontWeight: 700, background: bg, color, border: `1px solid ${border}`, borderRadius: 10,
+      cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.45 : 1, boxSizing: 'border-box', touchAction: 'manipulation', ...style,
+    }}>
+      {children}
+    </button>
+  );
+}
+
+function BS_Page({ width = 560, children }) {
+  return (
+    <div style={{ minHeight: '100%', boxSizing: 'border-box', padding: '16px 16px 32px', fontFamily: 'var(--font-body)', color: 'var(--ink)' }}>
+      <div style={{ margin: '0 auto', width: `min(${width}px, 100%)`, display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>
+    </div>
+  );
+}
+
+function BS_Header({ title, onBack, right }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44 }}>
+      <button data-back aria-label="뒤로" onClick={onBack} style={{
+        width: 44, height: 44, flexShrink: 0, borderRadius: 10, border: '1px solid var(--hairline)', background: 'var(--paper-warm)', color: 'var(--ink)',
+        fontSize: 22, lineHeight: 1, cursor: 'pointer', fontFamily: 'inherit', touchAction: 'manipulation',
+      }}>‹</button>
+      <h1 style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 20, fontWeight: 800, letterSpacing: '-0.01em' }}>{title}</h1>
+      {right}
+    </div>
+  );
+}
+
+const BS_pill = {
+  display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0, padding: '4px 10px', borderRadius: 999, border: '1px solid var(--hairline)',
+  background: 'var(--paper-warm)', color: 'var(--ink)', fontWeight: 700, fontSize: 14, lineHeight: '20px', whiteSpace: 'nowrap', ...BS_tnum,
+};
+
+function BS_Funds({ value }) {
+  return (
+    <span data-funds={value} style={BS_pill}>
+      <span style={{ width: 10, height: 10, background: 'var(--clay)', transform: 'rotate(45deg)', flexShrink: 0 }} />
+      자금 {BS_num(value)}
+    </span>
+  );
+}
+
+function useCoins() {
+  const [coins, setCoins] = React.useState(Coins.balance());
+  React.useEffect(() => Coins.subscribe(setCoins), []);
+  return coins;
+}
+
+function CoinPill() {
+  const coins = useCoins();
+  return (
+    <span data-coins={coins} style={BS_pill}>
+      <span style={{ width: 12, height: 12, borderRadius: '50%', background: 'var(--coin)', flexShrink: 0 }} />
+      코인 {BS_num(coins)}
+    </span>
+  );
+}
+
+// Coins.lastError() belongs to the operation whose promise just resolved, so read it in the first then
+const coinStatus = p => p.then(value => ({ value, ok: !Coins.lastError() }));
+
+function BS_Badge({ team, size = 40 }) {
+  return (
+    <span aria-hidden="true" style={{
+      width: size, height: size, flexShrink: 0, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+      background: team.color, color: team.color2 || '#fff', boxShadow: `inset 0 0 0 2px ${team.color2 || '#fff'}`, border: `2px solid ${team.color}`,
+      fontSize: Math.round(size * 0.34), fontWeight: 800, letterSpacing: '-0.04em', boxSizing: 'border-box', overflow: 'hidden', whiteSpace: 'nowrap',
+    }}>{team.short}</span>
+  );
+}
+
+function BS_Segment({ options, value, onChange, name }) {
+  return (
+    <div role="radiogroup" style={{ display: 'grid', gridTemplateColumns: `repeat(${options.length}, 1fr)`, gap: 6 }}>
+      {options.map(([v, text]) => (
+        <button key={v} role="radio" aria-checked={v === value} data-option={name + ':' + v} onClick={() => onChange(v)} style={{
+          minHeight: 44, borderRadius: 10, fontFamily: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation',
+          border: `1px solid ${v === value ? 'var(--accent)' : 'var(--hairline)'}`,
+          background: v === value ? 'var(--accent)' : 'var(--paper)', color: v === value ? 'var(--accent-ink)' : 'var(--ink-soft)',
+        }}>{text}</button>
+      ))}
+    </div>
+  );
+}
+
+function BS_Toggle({ label, hint, on, onChange, name }) {
+  return (
+    <button role="switch" aria-checked={on} data-toggle={name} onClick={() => onChange(!on)} style={{
+      display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 48, padding: '8px 12px', textAlign: 'left', cursor: 'pointer',
+      borderRadius: 10, border: '1px solid var(--hairline)', background: 'var(--paper)', color: 'var(--ink)', fontFamily: 'inherit', touchAction: 'manipulation',
+    }}>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: 15, fontWeight: 700 }}>{label}</span>
+        {hint && <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-mute)', marginTop: 2 }}>{hint}</span>}
+      </span>
+      <span style={{ width: 44, height: 26, borderRadius: 13, flexShrink: 0, position: 'relative', background: on ? 'var(--accent)' : 'var(--hairline)' }}>
+        <span style={{ position: 'absolute', top: 3, left: on ? 21 : 3, width: 20, height: 20, borderRadius: '50%', background: on ? 'var(--accent-ink)' : 'var(--ink-soft)' }} />
+      </span>
+    </button>
+  );
+}
+
+function BS_Swatches({ colors, value, onChange, name }) {
+  return (
+    <div role="radiogroup" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+      {colors.map(c => (
+        <button key={c} role="radio" aria-checked={c === value} aria-label={'색 ' + c} data-color={name + ':' + c} onClick={() => onChange(c)} style={{
+          height: 44, borderRadius: 10, background: c, cursor: 'pointer', padding: 0, touchAction: 'manipulation',
+          border: '3px solid var(--paper-warm)', boxShadow: `0 0 0 2px ${c === value ? 'var(--ink)' : 'var(--hairline)'}`,
+        }} />
+      ))}
+    </div>
+  );
+}
+
+// lead: batting order, or the pitcher's role
+function BS_PlayerRow({ club, p, lead, onClick }) {
+  const Tag = onClick ? 'button' : 'div';
+  return (
+    <Tag data-player={p.id} onClick={onClick} style={{
+      display: 'grid', gridTemplateColumns: '34px 34px minmax(0, 1fr) auto', alignItems: 'center', gap: 10, width: '100%', padding: '8px 12px', minHeight: 52,
+      background: 'transparent', border: 0, borderTop: '1px solid var(--hairline)', color: 'var(--ink)', fontFamily: 'inherit', textAlign: 'left',
+      cursor: onClick ? 'pointer' : 'default', boxSizing: 'border-box', touchAction: 'manipulation',
+    }}>
+      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-mute)', textAlign: 'center', ...BS_tnum }}>{lead}</span>
+      <span style={{
+        width: 34, height: 34, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', background: club.color, color: club.color2,
+        fontSize: 15, fontWeight: 800, ...BS_tnum,
+      }}>{p.number}</span>
+      <span style={{ minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: 16, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
+        <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-mute)' }}>{BS_POS[p.pos]} · {BS_HAND[p.throws]}투{BS_HAND[p.bats]}타</span>
+      </span>
+      <span style={{ display: 'flex', alignItems: 'baseline', gap: 4, ...BS_tnum }}>
+        <span style={{ fontSize: 12, color: 'var(--ink-mute)' }}>종합</span>
+        <span data-overall style={{ fontSize: 20, fontWeight: 800 }}>{BS_overall(p)}</span>
+      </span>
+    </Tag>
+  );
+}
+
+function BS_RosterList({ club, onPick }) {
+  const head = { ...BS_label, padding: '10px 12px 8px' };
+  return (
+    <>
+      <div data-list="lineup" style={BS_card}>
+        <div style={head}>타순</div>
+        {club.lineup.map((p, i) => <BS_PlayerRow key={p.id} club={club} p={p} lead={i + 1} onClick={onPick && (() => onPick(p.id))} />)}
+      </div>
+      <div data-list="pitchers" style={BS_card}>
+        <div style={head}>투수</div>
+        {club.pitchers.map((p, i) => <BS_PlayerRow key={p.id} club={club} p={p} lead={i === 0 ? '선발' : '대기'} onClick={onPick && (() => onPick(p.id))} />)}
+      </div>
+    </>
+  );
+}
+
+function StoreNotes({ store, offline }) {
+  const danger = { ...BS_note, color: 'var(--danger)' };
+  return (
+    <>
+      {offline && <p style={BS_note}>서버에 연결할 수 없어 구단은 이 기기에만 저장됩니다.</p>}
+      {store.loadFailed && <p data-note="load-failed" style={danger}>구단을 불러오지 못해 지금 하는 내용은 저장되지 않습니다.</p>}
+      {store.saveFailed && <p data-note="save-failed" style={danger}>구단을 저장하지 못했습니다.</p>}
+    </>
+  );
+}
+
+function BS_NicknameSetup({ user, onNickname, onLogout }) {
+  const [name, setName] = React.useState('');
+  const [error, setError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+
+  const submit = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) return setError('닉네임을 입력해 주세요.');
+    setBusy(true);
+    let saved = false;
+    try {
+      if (!(await window.checkNicknameAvailable(trimmed, user.uid))) return setError('이미 쓰는 닉네임입니다.');
+      saved = await window.saveGameNickname(user.uid, trimmed);
+      if (!saved) setError('닉네임을 저장하지 못했습니다.');
+    } finally {
+      setBusy(false);
+    }
+    if (saved) onNickname(trimmed);
+  };
+
+  return (
+    <BS_Page width={400}>
+      <BS_Title />
+      <p style={{ ...BS_note, textAlign: 'center' }}>게임에서 쓸 닉네임을 정해 주세요.</p>
+      <input autoFocus value={name} maxLength={12} placeholder="닉네임 (12자까지)"
+        onChange={e => { setName(e.target.value); setError(''); }}
+        onKeyDown={e => { if (e.key === 'Enter') submit(); }} style={{ ...BS_input, textAlign: 'center' }} />
+      {error && <p style={{ ...BS_note, color: 'var(--danger)', textAlign: 'center' }}>{error}</p>}
+      <BS_Button onClick={submit} disabled={busy}>{busy ? '확인 중' : '저장'}</BS_Button>
+      <BS_Button variant="ghost" onClick={onLogout}>로그아웃</BS_Button>
+    </BS_Page>
+  );
+}
+
+// account: { user, offline, store, onLogin, onLogout, onGuest }
+function BS_Account({ user, offline, store, onLogin, onLogout, onGuest }) {
+  const [askName, setAskName] = React.useState(false);
+  const [guestName, setGuestName] = React.useState('');
+  const startGuest = async () => {
+    await onGuest(guestName);
+    setAskName(false);
+  };
+  return (
+    <div data-account style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {user ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 15, fontWeight: 600 }}>
+            {user.name}{user.guest && <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--ink-mute)', marginLeft: 6 }}>게스트</span>}
+          </span>
+          <BS_Button variant="ghost" onClick={onLogout} style={{ width: 'auto' }}>{user.guest ? '나가기' : '로그아웃'}</BS_Button>
+        </div>
+      ) : askName ? (
+        <>
+          <input autoFocus value={guestName} maxLength={12} placeholder="게스트 닉네임 (비우면 자동)"
+            onChange={e => setGuestName(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') startGuest(); }} style={{ ...BS_input, textAlign: 'center' }} />
+          <BS_Button variant="secondary" onClick={startGuest}>이 닉네임으로 시작</BS_Button>
+          <BS_Button variant="ghost" onClick={onLogin}>로그인(구글)</BS_Button>
+        </>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <BS_Button variant="ghost" onClick={onLogin} disabled={offline}>로그인(구글)</BS_Button>
+          <BS_Button variant="ghost" onClick={() => setAskName(true)} disabled={offline}>게스트로 시작</BS_Button>
+        </div>
+      )}
+      <StoreNotes store={store} offline={offline} />
+      {!offline && (!store.persistent || !Coins.persistent()) && !store.loading && !store.loadFailed && (
+        <p data-note="login" style={{ ...BS_note, textAlign: 'center' }}>로그인하면 구단과 코인이 계정에 저장됩니다. 로그인하지 않으면 구단은 이 기기에만 남습니다.</p>
+      )}
+    </div>
+  );
+}
+
+function BS_Title() {
+  return (
+    <div style={{ textAlign: 'center', padding: '12px 0 4px' }}>
+      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 32, fontWeight: 800, letterSpacing: '-0.03em', margin: 0 }}>
+        풀카운트 <span style={{ color: 'var(--accent)' }}>야구</span>
+      </h1>
+      <p style={{ ...BS_note, marginTop: 6 }}>내 구단을 만들고, 직접 뛰고, 선수를 키우는 야구</p>
+    </div>
+  );
+}
+
+function BS_Loading() {
+  return (
+    <BS_Page width={400}>
+      <BS_Title />
+      <p data-loading style={{ ...BS_note, textAlign: 'center' }}>구단을 불러오는 중</p>
+    </BS_Page>
+  );
+}
+
+// Two steps: name and colour, then the generated roster. onCancel is there only when a club already exists.
+function BS_Create({ account, onCreate, onCancel }) {
+  const [name, setName] = React.useState('');
+  const [color, setColor] = React.useState(BS_COLORS[0]);
+  const [seed, setSeed] = React.useState(null);
+  const [error, setError] = React.useState('');
+  const roll = () => setSeed(Math.floor(Math.random() * 4294967296));
+  const preview = React.useMemo(() => (seed === null ? null : BBClub.newClub(seed, { name, color })), [seed]);
+
+  const next = () => {
+    const n = Array.from(name.trim()).length;
+    if (n < 1 || n > 10) return setError('구단 이름은 1~10자로 적어 주세요.');
+    roll();
+  };
+
+  if (preview) {
+    return (
+      <BS_Page>
+        <BS_Header title="선수단 확인" onBack={() => setSeed(null)} />
+        <div style={{ ...BS_card, padding: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+          <BS_Badge team={preview} size={48} />
+          <div style={{ minWidth: 0 }}>
+            <div data-club-name style={{ fontSize: 20, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{preview.name}</div>
+            <div style={BS_note}>타자 9명, 투수 3명 · 전력 {BS_teamOverall(preview)} · 시작 자금 {BS_num(preview.funds)}</div>
+          </div>
+        </div>
+        <p style={BS_note}>이름, 등번호, 타석은 나중에 선수단에서 고칠 수 있어요.</p>
+        <BS_RosterList club={preview} />
+        <BS_Button data-action="create" onClick={() => onCreate(preview)}>이 선수단으로 시작</BS_Button>
+        <BS_Button data-action="reroll" variant="secondary" onClick={roll}>선수 다시 뽑기</BS_Button>
+      </BS_Page>
+    );
+  }
+
+  return (
+    <BS_Page width={440}>
+      <BS_Title />
+      <div style={{ ...BS_card, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <label style={BS_label} htmlFor="bs-club-name">구단 이름</label>
+        <input id="bs-club-name" data-input="club-name" value={name} maxLength={10} placeholder="1~10자" autoComplete="off"
+          onChange={e => { setName(e.target.value); setError(''); }} onKeyDown={e => { if (e.key === 'Enter') next(); }} style={BS_input} />
+        <span style={BS_label}>유니폼 색</span>
+        <BS_Swatches colors={BS_COLORS} value={color} onChange={setColor} name="main" />
+        {error && <p data-error style={{ ...BS_note, color: 'var(--danger)' }}>{error}</p>}
+        <BS_Button data-action="next" onClick={next}>선수단 뽑기</BS_Button>
+        {onCancel && <BS_Button variant="ghost" onClick={onCancel}>취소</BS_Button>}
+      </div>
+      {onCancel
+        ? <p style={{ ...BS_note, textAlign: 'center' }}>새 구단으로 시작하면 지금 구단의 선수와 기록은 사라집니다.</p>
+        : <BS_Account {...account} />}
+    </BS_Page>
+  );
+}
+
+const BS_MODES = [
+  ['direct', '직접 플레이', '타격, 투구, 수비, 주루를 모두 직접'],
+  ['intervene', '개입', '승부처만 직접, 나머지는 자동 진행'],
+  ['sim', '시뮬레이션', '결과만 바로 확인'],
+];
+const BS_INNINGS = [[3, '3이닝'], [6, '6이닝'], [9, '9이닝']];
+
+function BS_StartSheet({ club, onStart, onClose }) {
+  const [mode, setMode] = React.useState('direct');
+  const [innings, setInnings] = React.useState(club.settings.innings);
+  const [assist, setAssist] = React.useState(club.settings.assist);
+  return (
+    <div data-sheet="start" onClick={e => { if (e.target === e.currentTarget) onClose(); }} style={{
+      position: 'fixed', inset: 0, zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+      background: 'color-mix(in srgb, var(--paper-dark) 75%, transparent)', overflowY: 'auto',
+    }}>
+      <div role="dialog" aria-label="경기 방식" style={{ ...BS_card, width: 'min(440px, 100%)', maxHeight: '100%', overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>어떻게 치를까요?</h2>
+        <div role="radiogroup" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {BS_MODES.map(([id, title, text]) => (
+            <button key={id} role="radio" aria-checked={mode === id} data-mode={id} onClick={() => setMode(id)} style={{
+              display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '8px 12px', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
+              borderRadius: 10, color: 'var(--ink)', background: mode === id ? 'color-mix(in srgb, var(--accent) 14%, var(--paper))' : 'var(--paper)',
+              border: `1px solid ${mode === id ? 'var(--accent)' : 'var(--hairline)'}`, touchAction: 'manipulation',
+            }}>
+              <span style={{ width: 18, height: 18, borderRadius: '50%', flexShrink: 0, boxSizing: 'border-box', border: `2px solid ${mode === id ? 'var(--accent)' : 'var(--ink-mute)'}`, background: mode === id ? 'var(--accent)' : 'transparent', boxShadow: 'inset 0 0 0 3px var(--paper)' }} />
+              <span>
+                <span style={{ display: 'block', fontSize: 16, fontWeight: 700 }}>{title}</span>
+                <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-mute)', marginTop: 2 }}>{text}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+        <span style={BS_label}>이닝</span>
+        <BS_Segment options={BS_INNINGS} value={innings} onChange={setInnings} name="innings" />
+        <span style={BS_label}>보조</span>
+        <BS_Toggle name="field" label="수비 보조" hint="야수가 알아서 공을 쫓아요" on={assist.field} onChange={v => setAssist(a => ({ ...a, field: v }))} />
+        <BS_Toggle name="run" label="주루 보조" hint="주자가 알아서 뛰어요" on={assist.run} onChange={v => setAssist(a => ({ ...a, run: v }))} />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8, marginTop: 4 }}>
+          <BS_Button variant="ghost" onClick={onClose}>취소</BS_Button>
+          <BS_Button data-action="play" onClick={() => onStart(mode, innings, assist)}>경기 시작</BS_Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BS_Versus({ away, home, score }) {
+  const side = (t, where) => (
+    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, textAlign: 'center' }}>
+      <BS_Badge team={t} size={52} />
+      <span style={{ fontSize: 15, fontWeight: 700, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name}</span>
+      <span style={{ fontSize: 12, color: 'var(--ink-mute)' }}>{where}{score ? '' : ' · 전력 ' + BS_teamOverall(t)}</span>
+    </div>
+  );
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      {side(away, '원정')}
+      {score
+        ? <span data-score style={{ fontSize: 36, fontWeight: 800, whiteSpace: 'nowrap', ...BS_tnum }}>{score.away} : {score.home}</span>
+        : <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--ink-mute)' }}>VS</span>}
+      {side(home, '홈')}
+    </div>
+  );
+}
+
+function BS_Home({ club, account, go, onStart, onNextSeason }) {
+  const [sheet, setSheet] = React.useState(false);
+  const next = BBClub.nextGame(club);
+  const { rank, row } = BS_rank(club);
+  const done = BBClub.seasonResult(club);
+  const menu = [['roster', '선수단', '능력치 올리기, 타순'], ['standings', '순위표', `지금 ${rank}위`], ['schedule', '일정', `${club.season.day} / ${BBClub.GAME_DAYS} 경기`], ['settings', '설정', '구단, 코인 교환']];
+  return (
+    <BS_Page width={920}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <BS_Badge team={club} size={52} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h1 data-club-name style={{ margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{club.name}</h1>
+          <div data-season style={{ fontSize: 14, color: 'var(--ink-soft)', ...BS_tnum }}>
+            시즌 {club.season.number} · <strong data-rank={rank} style={{ color: 'var(--accent)' }}>{rank}위</strong> · {row.wins}승 {row.losses}패 {row.draws}무
+          </div>
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <BS_Funds value={club.funds} />
+        <CoinPill />
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 12, alignItems: 'start' }}>
+        <div data-next style={{ ...BS_card, padding: 16, display: 'flex', flexDirection: 'column', gap: 14, borderTop: '3px solid var(--grass)' }}>
+          {next ? (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                <span style={{ fontSize: 16, fontWeight: 800 }}>다음 경기</span>
+                <span data-day={next.day} style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-mute)', ...BS_tnum }}>{next.day} / {BBClub.GAME_DAYS}일차 · {next.home ? '홈' : '원정'}</span>
+              </div>
+              <BS_Versus away={next.home ? next.opponent : club} home={next.home ? club : next.opponent} />
+              <BS_Button data-action="start" onClick={() => setSheet(true)} style={{ minHeight: 54, fontSize: 18 }}>경기 시작</BS_Button>
+            </>
+          ) : (
+            <>
+              <span style={{ fontSize: 16, fontWeight: 800 }}>시즌 {club.season.number} 종료</span>
+              <p data-season-end style={{ ...BS_note, color: 'var(--ink-soft)' }}>최종 {done.rank}위로 마쳤습니다. 순위 보너스 {BS_num(done.bonus)}은 이미 자금에 들어갔어요. 다음 시즌에는 상대가 한 단계 강해집니다.</p>
+              <BS_Button data-action="next-season" onClick={onNextSeason} style={{ minHeight: 54, fontSize: 18 }}>다음 시즌 시작</BS_Button>
+            </>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            {menu.map(([id, title, text]) => (
+              <button key={id} data-go={id} onClick={() => go(id)} style={{
+                ...BS_card, padding: '12px 14px', minHeight: 68, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--ink)', touchAction: 'manipulation',
+              }}>
+                <span style={{ display: 'block', fontSize: 17, fontWeight: 800 }}>{title}</span>
+                <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-mute)', marginTop: 3, ...BS_tnum }}>{text}</span>
+              </button>
+            ))}
+          </div>
+          <div data-pvp aria-disabled="true" style={{ ...BS_card, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, borderStyle: 'dashed', background: 'transparent' }}>
+            <div style={{ flex: 1, minWidth: 0, opacity: 0.6 }}>
+              <span style={{ display: 'block', fontSize: 17, fontWeight: 800 }}>친구 대결</span>
+              <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-mute)', marginTop: 3 }}>PvP, 1~3이닝</span>
+            </div>
+            <span style={{ ...BS_pill, color: 'var(--ink-mute)', background: 'transparent' }}>준비 중</span>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 8 }}><BS_Account {...account} /></div>
+      <AdSlot place="main" style={{ marginTop: 8 }} />
+      {sheet && <BS_StartSheet club={club} onClose={() => setSheet(false)} onStart={onStart} />}
+    </BS_Page>
+  );
+}
+
+// Stands in until the match screen is loaded: same props as BBMatch, finishes the game by simulation.
+function BS_MatchPlaceholder({ home, away, innings, seed, control, onFinish, onExit }) {
+  return (
+    <BS_Page width={400}>
+      <div data-match-placeholder style={{ ...BS_card, padding: 20, display: 'flex', flexDirection: 'column', gap: 14, marginTop: 24 }}>
+        <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, textAlign: 'center' }}>경기 화면 준비 중</h1>
+        <BS_Versus away={away} home={home} />
+        <p style={{ ...BS_note, textAlign: 'center' }}>{innings}이닝 · {BS_MODES.find(m => m[0] === control)[1]}</p>
+        <BS_Button data-action="finish" onClick={() => onFinish(BBRules.simulate(home, away, innings, seed))}>시뮬레이션으로 끝내기</BS_Button>
+        <BS_Button variant="ghost" onClick={onExit}>나가기</BS_Button>
+      </div>
+    </BS_Page>
+  );
+}
+
+Object.assign(window, { CoinPill, useCoins, coinStatus, StoreNotes });
