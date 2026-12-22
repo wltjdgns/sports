@@ -3,7 +3,7 @@
 // is painted once per size into an offscreen canvas; only players, ball and markers are drawn every frame.
 const BD_PITCH_COL = { fast: '#ffffff', slider: '#ffd66b', curve: '#8fd3ff', change: '#b6f09c', cutter: '#ffb38a', sinker: '#c9a8ff', fork: '#ff8ad0', sweeper: '#7ef0ff' };
 const BD_SKIN = '#d8a47c';
-const BD_SWING_MS = 260;
+const BD_SWING_MS = 170;
 
 function BD_model() {
   return { tips: 0, cache: {}, trail: [], swingAt: null, mark: null, pcam: null, prev: [] };
@@ -549,9 +549,9 @@ function BD_drawPitch(ctx, c, s, m, o) {
     if (m.trail.length > 7) m.trail.shift();
     m.trail.forEach((t, i) => { ctx.fillStyle = 'rgba(255,255,255,' + (0.05 + 0.05 * i).toFixed(2) + ')'; ctx.beginPath(); ctx.arc(t[0], t[1], t[2] * 0.9, 0, Math.PI * 2); ctx.fill(); });
     BD_ball(ctx, q[0], q[1], r);
-    // timing guide: the gold ring closes on the white one as the ball reaches the plate
+    // timing guide, fixed where the pitch will cross the plate: the gold ring closes on the white one as the ball arrives
     if (o.user && s.userBats && !s.bat.swung && u < 1.05) {
-      const R0 = 0.11 * k4, near = Math.abs(BD_frac(s) - p.t1) * 20 <= 55;
+      const R0 = 0.075 * k4, q = zp(p.px, p.py), near = Math.abs(BD_frac(s) - p.t1) * 20 <= 100;
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(255,255,255,0.9)';
       ctx.beginPath(); ctx.arc(q[0], q[1], R0, 0, Math.PI * 2); ctx.stroke();
@@ -563,7 +563,7 @@ function BD_drawPitch(ctx, c, s, m, o) {
   if (o.user && s.userBats) {
     const zb = zp(0, -1), tip = m.tips < 12 && (s.phase === 'pitch' || s.phase === 'flight');
     if (m.timing && now - m.timing.at < 1100) BD_text(ctx, m.timing.text, zb[0], zb[1] + 26, 24, m.timing.col, 6);
-    else if (tip) BD_text(ctx, '노란 원이 흰 원에 겹칠 때 스윙!', zb[0], zb[1] + 24, 16, '#ffffff', 4.5);
+    else if (tip) BD_text(ctx, '노란 원이 흰 원까지 줄어들면 스윙!', zb[0], zb[1] + 24, 16, '#ffffff', 4.5);
   }
   if (!o.user) return;
   if (s.userFields && s.phase === 'pitch' && sel && sel.stage !== 'windup') {
