@@ -541,7 +541,7 @@ function BD_drawPitch(ctx, c, s, m, o) {
   } else BD_batter(ctx, c, bt, B, swing, BD_pants(s, s.batSide));
   // the pitch, with a short tail so its bend can be read
   if (s.pitch && s.ball.mode === 'pitch') {
-    const p = s.pitch, u = Math.min(1.12, (BD_frac(s) - p.t0) / (p.t1 - p.t0)), w = R.pitchAt(p, u);
+    const p = s.pitch, u = Math.min(1, (BD_frac(s) - p.t0) / (p.t1 - p.t0)), w = R.pitchAt(p, u);
     const q = BD_pt(c, w.x, w.y, w.z), g = BD_pt(c, w.x, w.y, 0), r = Math.max(2, (0.068 * c.F) / q[2]);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath(); ctx.ellipse(g[0], g[1], r * 1.1, r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
