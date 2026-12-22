@@ -23,16 +23,17 @@ function BS_Roster({ club, go, onPick }) {
 function BS_StatRow({ player, stat, funds, onUp }) {
   const value = player[stat], cost = BBClub.upgradeCost(player, stat);
   return (
-    <div data-stat={stat} style={{ display: 'grid', gridTemplateColumns: '52px minmax(0, 1fr) 30px 104px', alignItems: 'center', gap: 10, minHeight: 48 }}>
+    <div data-stat={stat} style={{ display: 'grid', gridTemplateColumns: '44px minmax(0, 1fr) 28px 92px 48px', alignItems: 'center', gap: 6, minHeight: 48 }}>
       <span style={{ fontSize: 15, fontWeight: 700 }}>{BS_STAT[stat]}</span>
       <span role="img" aria-label={`${BS_STAT[stat]} ${value}`} style={{ height: 10, borderRadius: 5, background: 'var(--paper)', overflow: 'hidden', border: '1px solid var(--hairline)' }}>
         <span style={{ display: 'block', height: '100%', width: value + '%', background: value >= 80 ? 'var(--coin)' : value >= 60 ? 'var(--accent)' : 'var(--grass-dark)' }} />
       </span>
       <span data-value style={{ fontSize: 17, fontWeight: 800, textAlign: 'right', ...BS_tnum }}>{value}</span>
-      <BS_Button variant="secondary" data-up={stat} disabled={!cost || funds < cost} onClick={onUp} aria-label={cost ? `${BS_STAT[stat]} 올리기, 자금 ${cost}` : `${BS_STAT[stat]} 최대`}
+      <BS_Button variant="secondary" data-up={stat} disabled={!cost || funds < cost} onClick={() => onUp(1)} aria-label={cost ? `${BS_STAT[stat]} 올리기, 자금 ${cost}` : `${BS_STAT[stat]} 최대`}
         style={{ minHeight: 40, padding: '6px 8px', fontSize: 14, ...BS_tnum }}>
         {cost ? <><span style={{ color: 'var(--accent)', fontSize: 16 }}>+1</span><span data-cost={cost} style={{ fontWeight: 600 }}>{BS_num(cost)}</span></> : '최대'}
       </BS_Button>
+      <BS_Button variant="secondary" data-up10={stat} disabled={!cost || funds < cost} onClick={() => onUp(10)} aria-label={BS_STAT[stat] + ' 열 번 올리기'} style={{ minHeight: 40, padding: '6px 4px', fontSize: 14, color: 'var(--accent)', ...BS_tnum }}>+10</BS_Button>
     </div>
   );
 }
@@ -56,8 +57,13 @@ function BS_Player({ club, player, act, onBack }) {
     if (act(c => BBClub.setNumber(c, player.id, n))) say('등번호를 바꿨어요.');
     else say(`${n}번은 다른 선수가 쓰고 있어요.`, true);
   };
-  const up = stat => {
-    if (act(c => BBClub.upgrade(c, player.id, stat))) setMsg(null);
+  // as many of the n steps as the funds allow
+  const up = (stat, n) => {
+    if (act(c => { let k = 0; while (k < n && BBClub.upgrade(c, player.id, stat)) k++; return k > 0; })) setMsg(null);
+    else say('자금이 모자라요.', true);
+  };
+  const upAll = n => {
+    if (act(c => { let k = 0; for (let i = 0; i < n; i++) for (const st of BBClub.upgradableStats(player)) if (BBClub.upgrade(c, player.id, st)) k++; return k > 0; })) setMsg(null);
     else say('자금이 모자라요.', true);
   };
   const move = d => { if (act(c => BBClub.swapLineup(c, order, order + d))) say(`${order + d + 1}번 타자로 옮겼어요.`); };
@@ -85,7 +91,8 @@ function BS_Player({ club, player, act, onBack }) {
       </div>
 
       <div data-stats style={{ ...BS_card, padding: '8px 14px' }}>
-        {BBClub.upgradableStats(player).map(stat => <BS_StatRow key={stat} player={player} stat={stat} funds={club.funds} onUp={() => up(stat)} />)}
+        {BBClub.upgradableStats(player).map(stat => <BS_StatRow key={stat} player={player} stat={stat} funds={club.funds} onUp={n => up(stat, n)} />)}
+        <BS_Button variant="secondary" data-up-all onClick={() => upAll(5)} style={{ width: '100%', margin: '6px 0' }}>모든 능력치 +5</BS_Button>
       </div>
       <BS_Msg msg={msg} />
 

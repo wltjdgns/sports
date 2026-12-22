@@ -4,6 +4,8 @@
 const BD_PITCH_COL = { fast: '#ffffff', slider: '#ffd66b', curve: '#8fd3ff', change: '#b6f09c', cutter: '#ffb38a', sinker: '#c9a8ff', fork: '#ff8ad0', sweeper: '#7ef0ff' };
 const BD_SKIN = '#d8a47c';
 const BD_SWING_MS = 170;
+// The picture runs the pitch this far past the plate by the moment of contact, so the ball is met when it looks like it has arrived.
+const BD_PAST = 1;
 
 function BD_model() {
   return { tips: 0, cache: {}, trail: [], swingAt: null, mark: null, pcam: null, prev: [] };
@@ -541,7 +543,7 @@ function BD_drawPitch(ctx, c, s, m, o) {
   } else BD_batter(ctx, c, bt, B, swing, BD_pants(s, s.batSide));
   // the pitch, with a short tail so its bend can be read
   if (s.pitch && s.ball.mode === 'pitch') {
-    const p = s.pitch, u = Math.min(1, (BD_frac(s) - p.t0) / (p.t1 - p.t0)), w = R.pitchAt(p, u);
+    const p = s.pitch, u0 = (BD_frac(s) - p.t0) / (p.t1 - p.t0), u = Math.min(1.12, BD_PAST * u0), w = R.pitchAt(p, u);
     const q = BD_pt(c, w.x, w.y, w.z), g = BD_pt(c, w.x, w.y, 0), r = Math.max(2, (0.068 * c.F) / q[2]);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath(); ctx.ellipse(g[0], g[1], r * 1.1, r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
@@ -550,14 +552,14 @@ function BD_drawPitch(ctx, c, s, m, o) {
     m.trail.forEach((t, i) => { ctx.fillStyle = 'rgba(255,255,255,' + (0.05 + 0.05 * i).toFixed(2) + ')'; ctx.beginPath(); ctx.arc(t[0], t[1], t[2] * 0.9, 0, Math.PI * 2); ctx.fill(); });
     BD_ball(ctx, q[0], q[1], r);
     // timing guide, fixed where the pitch will cross the plate: the gold ring closes on the white one as the ball arrives
-    if (o.user && s.userBats && !s.bat.swung && u < 1.05) {
-      const R0 = 0.075 * k4, q = zp(p.px, p.py), near = Math.abs(BD_frac(s) - p.t1) * 20 <= 100;
+    if (o.user && s.userBats && !s.bat.swung && u0 < 1.05) {
+      const e = R.pitchAt(p, BD_PAST), q = BD_pt(c, e.x, e.y, e.z), R0 = ((0.068 * c.F) / q[2]) * 1.3, near = Math.abs(BD_frac(s) - p.t1) * 20 <= 45;
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(255,255,255,0.9)';
       ctx.beginPath(); ctx.arc(q[0], q[1], R0, 0, Math.PI * 2); ctx.stroke();
       ctx.lineWidth = 4;
       ctx.strokeStyle = near ? '#58d17a' : '#ffd23f';
-      ctx.beginPath(); ctx.arc(q[0], q[1], R0 * (1 + 4 * Math.max(0, 1 - u)), 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(q[0], q[1], R0 * (1 + 3 * Math.max(0, 1 - u0)), 0, Math.PI * 2); ctx.stroke();
     }
   } else m.trail.length = 0;
   if (o.user && s.userBats) {
