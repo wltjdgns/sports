@@ -531,7 +531,7 @@
       aimMove(s.bat, s.ax, BAT_AIM);
       if (c.bunt && !s.bat.swung) s.bat.bunt = !s.bat.bunt;
       if (s.bat.bunt) { if (t >= p.t1 && !s.bat.swung) { autoAim(s, 0.7); bunt(s); } }
-      else if (c.press && !s.bat.swung) { autoAim(s, 1); swing(s, (t - p.t1) * DT * 1000); }
+      else if (c.press && !s.bat.swung) { autoAim(s, 1); swing(s, ((t - p.t1) * DT * 1000) / FLIGHT_SLOW); }
     } else if (s.bat.at === t) swing(s, s.bat.err);
     if (s.phase === 'flight' && t >= p.t1 + LATE) called(s);
   }
@@ -1011,7 +1011,7 @@
 
   const snapshot = s => JSON.parse(JSON.stringify(s));
 
-  const api = { DT_MS: DT * 1000, BASES, ZONE, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, runnerXY, fenceAt, fatigue };
+  const api = { FLIGHT_SLOW, DT_MS: DT * 1000, BASES, ZONE, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, runnerXY, fenceAt, fatigue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BBRules = api;
 })(typeof window !== 'undefined' ? window : globalThis);

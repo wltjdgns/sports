@@ -6,7 +6,7 @@ const BD_SKIN = '#d8a47c';
 const BD_SWING_MS = 260;
 
 function BD_model() {
-  return { cache: {}, trail: [], swingAt: null, mark: null, pcam: null, prev: [] };
+  return { tips: 0, cache: {}, trail: [], swingAt: null, mark: null, pcam: null, prev: [] };
 }
 
 const BD_clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -549,7 +549,22 @@ function BD_drawPitch(ctx, c, s, m, o) {
     if (m.trail.length > 7) m.trail.shift();
     m.trail.forEach((t, i) => { ctx.fillStyle = 'rgba(255,255,255,' + (0.05 + 0.05 * i).toFixed(2) + ')'; ctx.beginPath(); ctx.arc(t[0], t[1], t[2] * 0.9, 0, Math.PI * 2); ctx.fill(); });
     BD_ball(ctx, q[0], q[1], r);
+    // timing guide: the gold ring closes on the white one as the ball reaches the plate
+    if (o.user && s.userBats && !s.bat.swung && u < 1.05) {
+      const R0 = 0.11 * k4, near = Math.abs(BD_frac(s) - p.t1) * 20 <= 55;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath(); ctx.arc(q[0], q[1], R0, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = near ? '#58d17a' : '#ffd23f';
+      ctx.beginPath(); ctx.arc(q[0], q[1], R0 * (1 + 4 * Math.max(0, 1 - u)), 0, Math.PI * 2); ctx.stroke();
+    }
   } else m.trail.length = 0;
+  if (o.user && s.userBats) {
+    const zb = zp(0, -1), tip = m.tips < 12 && (s.phase === 'pitch' || s.phase === 'flight');
+    if (m.timing && now - m.timing.at < 1100) BD_text(ctx, m.timing.text, zb[0], zb[1] + 26, 24, m.timing.col, 6);
+    else if (tip) BD_text(ctx, '노란 원이 흰 원에 겹칠 때 스윙!', zb[0], zb[1] + 24, 16, '#ffffff', 4.5);
+  }
   if (!o.user) return;
   if (s.userFields && s.phase === 'pitch' && sel && sel.stage !== 'windup') {
     const P = ft.pitchers[s.mound[s.fldSide]], kind = R.PITCHES[sel.type], hand = P.throws === 'L' ? -1 : 1, col = BD_PITCH_COL[sel.type] || '#ffffff';
@@ -667,7 +682,10 @@ function BD_draw(ctx, W, H, dpr, s, m, o) {
 // Engine events that drive the animations.
 function BD_event(m, e, s, now) {
   if (e.type === 'windup') m.swingAt = null;
-  else if (e.type === 'swing') m.swingAt = now;
-  else if (e.type === 'pitch') { m.live = s.pitch; m.mark = null; m.speed = { kmh: e.kmh, type: e.pitch, at: now }; }
+  else if (e.type === 'swing') {
+    m.swingAt = now;
+    if (s.userBats && s.pitch) { const ms = Math.round((s.tick - s.pitch.t1) * BBRules.DT_MS); m.timing = { at: now, text: Math.abs(ms) <= 55 ? '딱 맞음!' : ms < 0 ? '빨랐어요 ' + -ms + 'ms' : '늦었어요 ' + ms + 'ms', col: Math.abs(ms) <= 55 ? '#58d17a' : ms < 0 ? '#7ef0ff' : '#ff8a5c' }; }
+  }
+  else if (e.type === 'pitch') { m.live = s.pitch; m.mark = null; m.speed = { kmh: e.kmh, type: e.pitch, at: now }; if (s.userBats) m.tips = (m.tips || 0) + 1; }
   else if ((e.type === 'ball' || e.type === 'strike' || e.type === 'foul') && m.live) m.mark = { px: m.live.px, py: m.live.py, strike: e.type !== 'ball', at: now };
 }
