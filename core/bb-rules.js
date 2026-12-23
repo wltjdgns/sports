@@ -34,6 +34,11 @@
 //         The batter's client can play the flight on a restore(snapshot(state)) copy to find its swing.
 //     stealCommand(state, true | 1 | 2) -> bool   while state.wait is 'pitch'
 //     changePitcher(state, playerId)   for the side in the field, while state.wait is 'pitch'
+//   substitute(state, side, slot, benchPlayerId) -> bool   a player from team.bench takes lineup[slot] and its position
+//       (pinch hitter, pinch runner, fresh glove); between pitches only. PvP: command kind 'swap', while state.wait is 'pitch'.
+//   Players may carry form (every stat is multiplied by it) and, pitchers, fresh (0..1, the share of the arm they start with).
+//   stamina(state, side?) -> 0..1 left in that side's pitcher; fatigue(state) -> 0..1 once the last stretch is reached.
+//       Pitches and innings both cost, and a game shorter than nine innings uses the arm up in proportion.
 //   snapshot(state) -> plain JSON-safe copy, restore(obj) -> state (reconnects, comparing two clients)
 //   summary(state)             box score, see the function
 //   simulate(home, away, innings, seed) -> summary of a full AI-vs-AI game (same engine, no waiting)
@@ -144,7 +149,8 @@
   const CMDS = ['press', 'pitch', 'relief', 'throw', 'run', 'go', 'back', 'steal', 'bunt'];
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-  const stat = (p, k) => clamp(Number.isFinite(p[k]) ? p[k] : 50, 1, 150);
+  // form: how the player is today (condition and tiredness), 1 when not given
+  const stat = (p, k) => clamp((Number.isFinite(p[k]) ? p[k] : 50) * (p.form > 0 ? p.form : 1), 1, 150);
   const dist = (a, b) => Math.hypot(a.x - b[0], a.y - b[1]);
   const other = side => (side === 'home' ? 'away' : 'home');
   const live = r => !r.out && !r.scored;
@@ -167,9 +173,21 @@
   const pitLine = s => s.box[s.fldSide].pit[s.mound[s.fldSide]];
   const batLine = (s, i) => s.box[s.batSide].bat[i];
 
+  // A game shorter than nine innings is a nine-inning game squeezed, so the arm lasts in proportion (never less than a third).
+  const staK = s => clamp(s.innings, 3, 9) / 9;
+  // what a rested pitcher has in him until nothing is left, in pitches
+  const fullArm = (s, P) => (80 + stat(P, 'stamina')) * staK(s);
+  // what an outing has cost so far: every pitch, and every inning on the mound as much as INNING_LOAD pitches
+  const INNING_LOAD = 6;
+  const armUse = line => line.np + (line.outs / 3) * INNING_LOAD;
+  // Stamina of a side's pitcher: 1 = a rested arm before the first pitch, 0 = nothing left. P.fresh (0..1) is how rested he came in.
+  function stamina(s, side) {
+    const sd = side || s.fldSide, n = s.mound[sd], P = s.teams[sd].pitchers[n], full = fullArm(s, P);
+    return clamp((full * (P.fresh >= 0 ? P.fresh : 1) - armUse(s.box[sd].pit[n])) / full, 0, 1);
+  }
+  // 0 until the last stretch of the arm, then up to 1: control and speed go with it
   function fatigue(s) {
-    const P = pitcherOf(s);
-    return clamp((pitLine(s).np - (35 + stat(P, 'stamina') * 0.9)) / 35, 0, 1);
+    return clamp(1 - (stamina(s) * fullArm(s, pitcherOf(s))) / (35 * staK(s)), 0, 1);
   }
 
   function fenceAt(x, y) {
@@ -213,10 +231,13 @@
     });
   }
 
+  const newBat = () => ({ pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, rbi: 0, r: 0, bb: 0, k: 0, sb: 0 });
   function create(o) {
-    const side = t => ({ bat: t.lineup.map(() => ({ pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, rbi: 0, r: 0, bb: 0, k: 0, sb: 0 })), pit: t.pitchers.map(() => ({ np: 0, outs: 0, h: 0, r: 0, k: 0, bb: 0, hr: 0 })) });
+    const side = t => ({ bat: t.lineup.map(newBat), gone: [], subIn: [], pit: t.pitchers.map(() => ({ np: 0, outs: 0, h: 0, r: 0, k: 0, bb: 0, hr: 0 })) });
+    // substitutions change the lineup and the bench, so the game keeps its own lists
+    const own = t => ({ ...t, lineup: t.lineup.slice(), bench: (t.bench || []).slice() });
     const s = {
-      tick: 0, acc: 0, rng: o.seed >>> 0, teams: { home: o.home, away: o.away }, innings: o.innings || 9,
+      tick: 0, acc: 0, rng: o.seed >>> 0, teams: { home: own(o.home), away: own(o.away) }, innings: o.innings || 9,
       user: o.userSide === 'away' ? 'away' : 'home', auto: !!o.auto, fast: !!o.fast, pvp: o.mode === 'pvp', wait: null, waited: 0,
       assist: { field: !!(o.assist && o.assist.field), run: !!(o.assist && o.assist.run) },
       inning: 1, top: true, outs: 0, balls: 0, strikes: 0, score: { home: 0, away: 0 }, lines: { home: [], away: [] },
@@ -271,6 +292,29 @@
   function changePitcher(s, id) {
     const ok = s.pvp ? s.wait === 'pitch' : s.fldSide === s.user && (s.phase === 'dead' || (s.phase === 'pitch' && s.sel.stage !== 'windup'));
     return ok && relieve(s, s.teams[s.fldSide].pitchers.findIndex(p => p.id === id));
+  }
+
+  // A player from the bench takes over a place in the batting order and the position that goes with it: a pinch hitter,
+  // a pinch runner or a fresh glove. The one who leaves is out of the game. Only between pitches, for the user's own
+  // side (PvP: either side, while the engine waits for the pitch).
+  function substitute(s, side, slot, id) {
+    const T = s.teams[side], n = T ? T.bench.findIndex(p => p.id === id) : -1, old = T && T.lineup[slot];
+    const ok = s.pvp ? s.wait === 'pitch' : side === s.user && (s.phase === 'dead' || (s.phase === 'pitch' && s.sel.stage !== 'windup'));
+    if (!ok || n < 0 || !old) return false;
+    const inn = { ...T.bench[n], pos: old.pos };
+    T.bench.splice(n, 1);
+    T.lineup[slot] = inn;
+    s.box[side].gone.push({ id: old.id, name: old.name, ...s.box[side].bat[slot] });
+    s.box[side].subIn.push(inn.id);
+    s.box[side].bat[slot] = newBat();
+    if (side === s.batSide) { for (const r of s.runners) if (r.i === slot) r.spd = 6.6 + stat(inn, 'speed') * 0.028; }
+    else {
+      const at = s.fielders.map(f => [f.x, f.y]);
+      setFielders(s);
+      s.fielders.forEach((f, i) => { f.x = at[i][0]; f.y = at[i][1]; });
+    }
+    emit(s, 'swap', { side, slot, name: inn.name, out: old.name, bats: side === s.batSide });
+    return true;
   }
 
   function findKey(s) {
@@ -484,6 +528,8 @@
     const B = batterOf(s), P = pitcherOf(s), ex = s.bat.x - s.pitch.px, ey = s.bat.y - s.pitch.py;
     const tw = 67.5 + (stat(B, 'contact') - deception(P)) * 0.2, ra = reach(s);
     const d = Math.hypot(ex, ey);
+    // for the batter's own feedback: how far off in time (ms, + late) and where the bat was against the ball (zone units)
+    s.bat.fb = { err: errMs, ex, ey, time: Math.abs(errMs) > tw, spot: d > ra };
     if (Math.abs(errMs) > tw || d > ra) return null;
     const q = (1 - (errMs / tw) ** 2) * (1 - (d / ra) ** 2), rad = Math.PI / 180;
     let ev, la, spray;
@@ -510,6 +556,7 @@
       bat.done = true;
       const hit = contact(s, bat.err);
       if (hit) startPlay(s, hit);
+      else emit(s, 'miss', s.bat.fb);
     }
   }
 
@@ -654,7 +701,7 @@
     b.wait = BOX_WAIT;
     s.runners.push(b);
     setForces(s);
-    emit(s, 'contact', { ev: hit.ev, la: hit.la, spray: hit.spray });
+    emit(s, 'contact', { ev: hit.ev, la: hit.la, spray: hit.spray, ...s.bat.fb });
     plan(s);
   }
   function startSteal(s) {
@@ -929,7 +976,9 @@
   function homeRun(s) {
     for (const r of s.runners) if (live(r)) { r.scored = true; r.reached = 4; s.play.runs.push(r.i); }
     s.ball.gone = true;
-    emit(s, 'hr', { batter: s.batter });
+    // where it would have come down, drag left out: a few metres generous, as these numbers are
+    const b = s.ball, tf = (b.vz + Math.sqrt(b.vz * b.vz + 2 * G * Math.max(0, b.z))) / G;
+    emit(s, 'hr', { batter: s.batter, dist: Math.round(Math.hypot(b.x + b.vx * tf * 0.9, b.y + b.vy * tf * 0.9)) });
     endPlay(s);
   }
 
@@ -1049,11 +1098,14 @@
   //                    walksAllowed, pitches }, away } }
   function summary(s) {
     const rows = (side, key, list) => list.map((p, i) => ({ id: p.id, name: p.name, ...s.box[side][key][i] }));
+    // spent: how much of a rested arm the outing used up (1 = all of it)
+    const arms = side => rows(side, 'pit', s.teams[side].pitchers).map((r, i) => ({ ...r, spent: armUse(r) / fullArm(s, s.teams[side].pitchers[i]) }));
     const sum = (list, k) => list.reduce((a, x) => a + x[k], 0);
     const out = { final: s.phase === 'final', winner: s.result ? s.result.winner : null, innings: s.inning, score: { ...s.score }, lines: { home: [...s.lines.home], away: [...s.lines.away] }, userSide: s.user, batting: {}, pitching: {}, teams: {} };
     for (const side of ['home', 'away']) {
-      out.batting[side] = rows(side, 'bat', s.teams[side].lineup);
-      out.pitching[side] = rows(side, 'pit', s.teams[side].pitchers);
+      // those who came off the bench are marked sub, those who left the game come after the nine
+      out.batting[side] = rows(side, 'bat', s.teams[side].lineup).map(r => (s.box[side].subIn.includes(r.id) ? { ...r, sub: true } : r)).concat(s.box[side].gone.map(g => ({ ...g, left: true })));
+      out.pitching[side] = arms(side);
     }
     for (const side of ['home', 'away']) {
       const b = out.batting[side], p = out.pitching[side];
@@ -1072,7 +1124,7 @@
 
   const snapshot = s => JSON.parse(JSON.stringify(s));
 
-  const api = { FLIGHT_SLOW, DT_MS: DT * 1000, BASES, ZONE, PLATE, BALL_R, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, aimFor, runnerXY, fenceAt, fatigue, breakOf };
+  const api = { FLIGHT_SLOW, DT_MS: DT * 1000, BASES, ZONE, PLATE, BALL_R, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, aimFor, substitute, stamina, runnerXY, fenceAt, fatigue, breakOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BBRules = api;
 })(typeof window !== 'undefined' ? window : globalThis);

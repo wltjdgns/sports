@@ -571,8 +571,7 @@ function BD_drawPitch(ctx, c, s, m, o) {
   } else m.trail.length = 0;
   if (o.user && s.userBats) {
     const zb = zp(0, -1), tip = m.tips < 12 && (s.phase === 'pitch' || s.phase === 'flight');
-    if (m.timing && now - m.timing.at < 1100) BD_text(ctx, m.timing.text, zb[0], zb[1] + 26, 24, m.timing.col, 6);
-    else if (tip) BD_text(ctx, '노란 원이 흰 원까지 줄어들면 스윙!', zb[0], zb[1] + 24, 16, '#ffffff', 4.5);
+    if (tip && !(m.fb && now - m.fb.at < BD_FB_MS)) BD_text(ctx, '노란 원이 흰 원까지 줄어들면 스윙!', zb[0], zb[1] + 24, 16, '#ffffff', 4.5);
   }
   if (!o.user) return;
   if (s.userFields && s.phase === 'pitch' && sel && sel.stage !== 'windup') {
@@ -686,12 +685,47 @@ function BD_draw(ctx, W, H, dpr, s, m, o) {
   if (pitch) m.pcam = c;
   m.mound = mound;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (gl) ctx.clearRect(0, 0, W * dpr, H * dpr);
+  // (a frame that is only cleared, or that repeats the one before, can leave an older picture standing: seen in headless
+  // Chrome. A speck that changes with every frame keeps the layer fresh.)
+  if (gl) { ctx.clearRect(0, 0, W * dpr, H * dpr); ctx.fillStyle = (m.odd = !m.odd) ? 'rgba(0,0,0,0.02)' : 'rgba(0,0,0,0.03)'; ctx.fillRect(0, 0, 2, 2); }
   else ctx.drawImage(BD_layer(m, mound ? 'mound' : o.view, [W, H, dpr, o.top, o.bottom].join(), W, H, dpr, g => BD_park(g, c, W, H)), 0, 0);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (pitch) BD_drawPitch(ctx, c, s, m, o);
   else BD_drawField(ctx, c, s, m, o);
   BD_fx(ctx, c, m, o.now, W, H);
+  BD_feedback(ctx, m, o, W, H);
+}
+// What the user's swing did, for a moment after it: how far off the timing was, where the bat passed the ball, and how the
+// ball came off the bat, or why it was missed. A strip under the score on the right, over the stands in either view.
+const BD_FB_MS = 1800;
+function BD_feedback(ctx, m, o, W, H) {
+  const f = m.fb, t = f ? o.now - f.at : BD_FB_MS;
+  if (!o.user || t >= BD_FB_MS) return;
+  const w = Math.min(W - 20, 340), h = 50, x = W - w - 10, y = o.top + 6, ok = Math.abs(f.ms) <= 55, col = ok ? '#58d17a' : f.ms < 0 ? '#7ef0ff' : '#ff8a5c';
+  const line = (str, ty, px, fill) => { ctx.font = '800 ' + px + 'px system-ui, sans-serif'; ctx.fillStyle = fill; ctx.fillText(str, x + 52, ty, w - 62); };
+  ctx.save();
+  ctx.globalAlpha = BD_clamp(t / 120, 0, 1) * BD_clamp((BD_FB_MS - t) / 300, 0, 1);
+  ctx.fillStyle = 'rgba(12,20,32,0.84)';
+  BD_rr(ctx, x, y, w, h, 12); ctx.fill();
+  // where the bat went past, with the ball in the middle
+  const cx = x + 27, cy = y + 25, px = cx + BD_clamp(f.ex, -1.2, 1.2) * 11, py = cy - BD_clamp(f.ey, -1.2, 1.2) * 11;
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(cx - 18, cy); ctx.lineTo(cx + 18, cy); ctx.moveTo(cx, cy - 18); ctx.lineTo(cx, cy + 18); ctx.stroke();
+  BD_limb(ctx, [[px - 8, py], [px + 8, py]], 4.5, 1.5, '#e8b86a');
+  BD_dot(ctx, [cx, cy], 5, 1.5, '#ffffff');
+  // the timing bar: early to the left, late to the right, the middle is square on
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  line(ok ? '타이밍 정확' : f.ms < 0 ? '빠름 ' + -f.ms + 'ms' : '늦음 ' + f.ms + 'ms', y + 16, 14, col);
+  const bx = x + 150, bw = w - 162, by = y + 13, half = bw / 2 - 4;
+  ctx.fillStyle = '#39424e';
+  BD_rr(ctx, bx, by, bw, 6, 3); ctx.fill();
+  ctx.fillStyle = '#58d17a';
+  ctx.fillRect(bx + bw / 2 - (55 / 160) * half, by, (110 / 160) * half, 6);
+  BD_dot(ctx, [bx + bw / 2 + BD_clamp(f.ms / 160, -1, 1) * half, by + 3], 5.5, 2, col);
+  const up = Math.abs(f.ey) >= Math.abs(f.ex), far = f.ex > 0 !== f.lefty;
+  if (f.hit) line('타구 속도 ' + f.kmh + 'km/h · 발사각 ' + f.la + '°', y + 36, 13, '#ffffff');
+  else line((f.ball ? '볼에 헛스윙 · ' : '헛스윙 · ') + (f.time && f.spot ? '타이밍과 위치 모두 빗나감' : f.time ? (f.ms < 0 ? '타이밍이 빨랐어요' : '타이밍이 늦었어요') : '배트가 ' + (up ? (f.ey > 0 ? '공 위로' : '공 아래로') : far ? '바깥쪽으로' : '안쪽으로') + ' 지나감'), y + 36, 13, '#ffd0c2');
+  ctx.restore();
 }
 // Flash where bat met ball, and paper falling after a home run.
 function BD_fx(ctx, c, m, now, W, H) {
@@ -718,17 +752,31 @@ function BD_fx(ctx, c, m, now, W, H) {
     }
     ctx.globalAlpha = 1;
   }
+  // how far the home run went, under the call
+  if (m.hrAt && m.hrDist && now - m.hrAt < 2800) {
+    const t = now - m.hrAt, k = 1 + 0.3 * (1 - BD_clamp(t / 240, 0, 1)) ** 2;
+    ctx.globalAlpha = BD_clamp(t / 100, 0, 1) * BD_clamp((2800 - t) / 400, 0, 1);
+    BD_text(ctx, '비거리 ' + m.hrDist + 'm', W / 2, H * 0.3 + 104, 40 * k, '#ffd23f', 9);
+    ctx.globalAlpha = 1;
+  }
 }
 
+// A home run is plain from the bat when the ball will clear the wall by this much (metres above its top).
+const BD_SURE = 5;
 // Engine events that drive the animations.
 function BD_event(m, e, s, now) {
-  if (e.type === 'contact') m.fx = { at: now, p: [s.ball.x, s.ball.y, s.ball.z] };
-  else if (e.type === 'hr') m.hrAt = now;
-  if (e.type === 'windup') m.swingAt = null;
-  else if (e.type === 'swing') {
-    m.swingAt = now;
-    if (s.userBats && s.pitch) { const ms = Math.round((s.tick - s.pitch.tp) * BBRules.DT_MS / 5) * 5; m.timing = { at: now, text: Math.abs(ms) <= 55 ? '딱 맞음!' : ms < 0 ? '빨랐어요 ' + -ms + 'ms' : '늦었어요 ' + ms + 'ms', col: Math.abs(ms) <= 55 ? '#58d17a' : ms < 0 ? '#7ef0ff' : '#ff8a5c' }; }
+  const quick = s.auto && s.fast;
+  if (e.type === 'contact') {
+    m.fx = { at: now, p: [s.ball.x, s.ball.y, s.ball.z] };
+    // the engine has not called it yet, so the play is run ahead on a copy to see whether it leaves the park and how high
+    const hr = !quick && window.BD3 && e.ev > 30 && e.la > 12 ? BD3.ahead(s, 500, 'hr') : null, rad = (e.spray * Math.PI) / 180;
+    m.hrCam = hr && hr.z >= BBRules.FENCE_H + BD_SURE ? { at: now, dx: Math.sin(rad), dy: Math.cos(rad) } : null;
   }
-  else if (e.type === 'pitch') { m.live = s.pitch; m.mark = null; m.speed = { kmh: e.kmh, type: e.pitch, at: now }; if (s.userBats) m.tips = (m.tips || 0) + 1; }
+  else if (e.type === 'hr') { m.hrAt = now; m.hrDist = quick ? 0 : e.dist; }
+  // the user's own swing (a bunt has no timing to show). err is in engine time, the pitch is shown FLIGHT_SLOW times slower.
+  if ((e.type === 'contact' || e.type === 'miss') && s.userBats && e.err != null) m.fb = { at: now, hit: e.type === 'contact', ms: Math.round((e.err * BBRules.FLIGHT_SLOW) / 5) * 5, ex: e.ex, ey: e.ey, time: e.time, spot: e.spot, kmh: Math.round(e.ev * 3.6), la: Math.round(e.la), ball: !!(s.pitch || m.live) && !(s.pitch || m.live).strike, lefty: s.teams[s.batSide].lineup[s.batter].bats === 'L' };
+  if (e.type === 'windup') m.swingAt = null;
+  else if (e.type === 'swing') m.swingAt = now;
+  else if (e.type === 'pitch') { m.hrCam = null; m.live = s.pitch; m.mark = null; m.speed = { kmh: e.kmh, type: e.pitch, at: now }; if (s.userBats) m.tips = (m.tips || 0) + 1; }
   else if ((e.type === 'ball' || e.type === 'strike' || e.type === 'foul') && m.live) m.mark = { px: m.live.px, py: m.live.py, strike: e.type !== 'ball', at: now };
 }

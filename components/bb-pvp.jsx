@@ -2,10 +2,10 @@
 const BP_KEY = 'baseball-event';
 const BP_readSaved = () => { try { const v = JSON.parse(localStorage.getItem(BP_KEY)); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
 // what goes over the wire: the team as the engine needs it, nothing about funds or the season
-const BP_wire = (t, id) => ({ id, name: t.name, short: t.short, color: t.color, color2: t.color2, icon: t.icon || '', lineup: t.lineup, pitchers: t.pitchers });
+const BP_wire = (t, id) => ({ id, name: t.name, short: t.short, color: t.color, color2: t.color2, icon: t.icon || '', lineup: t.lineup, bench: t.bench || [], pitchers: BBClub.staffOrder(t.pitchers, 0) });
 
 function BP_EventTeam({ team, edit, onBack }) {
-  const all = [...team.lineup, ...team.pitchers];
+  const all = BBClub.roster(team);
   const [pid, setPid] = React.useState(all[0].id);
   const p = all.find(x => x.id === pid) || all[0], pit = p.pos === 'P';
   const row = { display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr)', gap: 8, alignItems: 'center' };

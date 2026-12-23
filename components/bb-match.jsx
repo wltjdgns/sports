@@ -19,6 +19,7 @@ function BM_say(G, e) {
     case 'inning': return [`${e.inning}회${e.top ? '초' : '말'}, ${s.teams[s.batSide].name} 공격`];
     case 'batter': return [`${e.i + 1}번 타자 ${s.teams[e.side].lineup[e.i].name}`];
     case 'sub': return [`투수 교체: ${s.teams[e.side].pitchers[e.pitcher].name}`];
+    case 'swap': return [`선수 교체: ${e.out} → ${e.name}`];
     case 'key': return [`승부처: ${BM_KEYTEXT[e.code] || ''}`];
     case 'ball': return [e.balls >= 4 ? null : '볼', '볼'];
     case 'strike': return [e.strikes >= 3 ? null : e.looking ? '스트라이크' : e.chase ? '볼에 헛스윙' : '헛스윙', e.looking ? '스트라이크!' : '헛스윙!'];
@@ -66,6 +67,7 @@ function BM_pvpStep(G, dt, now) {
     else if (k === 'bat' && real.wait === 'bat') R.batCommand(real, d);
     else if (k === 'steal' && real.wait === 'pitch') R.stealCommand(real, d && d.which != null ? d.which : true);
     else if (k === 'sub' && real.wait === 'pitch') { if (R.changePitcher(real, d && d.id)) P.pv = null; }
+    else if (k === 'swap' && real.wait === 'pitch') { if (d && R.substitute(real, c.by, d.slot, d.id)) P.pv = null; }
     // anything else is a command for a moment that has already gone: both sides pass over it alike
     if (P.pending && P.pending.n === P.applied) { if (!(c.by === P.side && k === P.pending.cmd.kind)) retry = P.pending.cmd; P.pending = null; }
     P.applied++;
@@ -85,11 +87,12 @@ function BM_pvpStep(G, dt, now) {
   if (real.wait !== P.lastWait) { P.lastWait = real.wait; P.waitAt = now; }
   const fielding = real.fldSide === P.side, mine = real.wait === 'pitch' ? fielding : real.wait === 'bat' ? !fielding : false;
   // a command of mine that lost its slot goes out again while it still makes sense
-  if (retry && !P.pending && ((retry.kind === 'bat' && real.wait === 'bat' && !fielding) || (retry.kind !== 'bat' && real.wait === 'pitch' && (retry.kind === 'steal') !== fielding))) send(retry);
+  if (retry && !P.pending && ((retry.kind === 'bat' && real.wait === 'bat' && !fielding) || (retry.kind !== 'bat' && real.wait === 'pitch' && (retry.kind === 'swap' || (retry.kind === 'steal') !== fielding)))) send(retry);
   if (!fielding && G.cmd.bunt && (real.wait === 'pitch' || real.phase === 'pitch')) P.bunt = !P.bunt;
   if (!real.wait) R.step(real, null, dt);
   else if (real.wait === 'pitch' && !P.pending) {
-    if (!fielding) { if (G.cmd.steal) send({ kind: 'steal', data: { which: true } }); }
+    if (P.wantSwap) { send({ kind: 'swap', data: P.wantSwap }); P.wantSwap = null; }
+    else if (!fielding) { if (G.cmd.steal) send({ kind: 'steal', data: { which: true } }); }
     else if (P.wantSub) { send({ kind: 'sub', data: { id: P.wantSub } }); P.wantSub = null; }
     else if (!P.sent) {
       const pit = real.teams[real.fldSide].pitchers[real.mound[real.fldSide]], pv = P.pv || (P.pv = { type: real.sel.type, x: 0, y: 0, stage: 'choose', gauge: 0, at: now });
@@ -205,6 +208,9 @@ function BM_input(G) {
   return { ...G.cmd, dx: c((k.r ? 1 : 0) - (k.l ? 1 : 0) + G.stick.dx) * (G.model.mound ? -1 : 1), dy: c((k.u ? 1 : 0) - (k.d ? 1 : 0) + G.stick.dy), aim: G.aim };
 }
 
+// how a player is today (condition and tiredness together), as a mark after the name
+const BM_form = f => (!(f > 0) ? '' : f >= 1.08 ? ' ▲▲' : f >= 1.03 ? ' ▲' : f <= 0.92 ? ' ▼▼' : f <= 0.97 ? ' ▼' : '');
+const BM_POS = { C: '포수', '1B': '1루수', '2B': '2루수', '3B': '3루수', SS: '유격수', LF: '좌익수', CF: '중견수', RF: '우익수', DH: '지명타자' };
 // Everything the DOM shows; compared as a string so React re-renders only when something changed.
 function BM_hud(G, now) {
   const s = G.s, role = BM_role(G), bt = s.teams[s.batSide], ft = s.teams[s.fldSide], B = bt.lineup[s.batter], P = ft.pitchers[s.mound[s.fldSide]];
@@ -214,14 +220,19 @@ function BM_hud(G, now) {
     pvp: !!G.pvp, note: G.pvp ? (G.pvp.broken ? '상대와 경기 내용이 어긋났습니다' : s.wait && !s[s.wait === 'pitch' ? 'userFields' : 'userBats'] ? (s.wait === 'pitch' ? '상대가 공을 고르는 중' : '상대 타격을 기다리는 중') : G.pvp.pv && G.pvp.pv.stage === 'sent' ? '보내는 중' : '') : '',
     role, view: BM_view(G), final: s.phase === 'final', inning: s.inning, top: s.top, outs: s.outs, balls: s.balls, strikes: s.strikes,
     home: s.score.home, away: s.score.away, bases: s.bases.map(b => b != null), batSide: s.batSide,
-    batter: `${s.batter + 1}번 ${B.name}`, batLine: bl ? `${bl.ab}타수 ${bl.h}안타` : '', pitcher: P.name,
-    pitLine: pl ? `투구 ${pl.np} · 체력 ${Math.round((1 - BBRules.fatigue(s)) * 100)}%` : '',
+    batter: `${s.batter + 1}번 ${B.name}${BM_form(B.form)}`, batLine: bl ? `${bl.ab}타수 ${bl.h}안타` : '', pitcher: P.name + BM_form(P.form),
+    pitLine: pl ? `투구 ${pl.np} · 체력 ${Math.round(BBRules.stamina(s) * 100)}%` : '',
     stage: s.sel ? s.sel.stage : '', selType: s.sel ? s.sel.type : '', pitches: P.pitches || [], auto: s.auto, fast: G.fastPref, mode: G.mode, taken: G.taken,
     aField: s.assist.field, aRun: s.assist.run, msg: G.msg, pitchInfo: G.pitchInfo, toast: G.toast && now < G.toast.until ? G.toast.text : '', keyCard: G.keyCard,
     runners: role === 'run' ? s.runners.filter(r => !r.out && !r.scored).map(r => r.from) : [],
     bunt: !!(s.bat && s.bat.bunt), canSteal: role === 'bat' && choosing && !(G.pvp && !G.pvp.real.wait) && s.runners.some(r => r.from < 3 && r.from > 0 && free(r.from + 1)), stealing: s.runners.some(r => r.steal),
     canThrow: role === 'field' && !!s.prompt,
-    relief: s.fldSide === s.user && (G.pvp ? choosing && G.pvp.real.wait === 'pitch' && !G.pvp.sent : s.phase === 'dead' || choosing) ? s.teams[s.user].pitchers.map((p, i) => ({ id: p.id, name: p.name, i })).filter(p => !s.used[s.user].includes(p.i)) : null,
+    relief: s.fldSide === s.user && (G.pvp ? choosing && G.pvp.real.wait === 'pitch' && !G.pvp.sent : s.phase === 'dead' || choosing) ? s.teams[s.user].pitchers.map((p, i) => ({ id: p.id, name: p.name + BM_form(p.form), i, arm: Math.round((p.fresh >= 0 ? p.fresh : 1) * 100) })).filter(p => !s.used[s.user].includes(p.i)) : null,
+    // bench players may come in between pitches: for the batter, for a runner, or into the field
+    swap: (G.pvp ? G.pvp.real.wait === 'pitch' && !G.pvp.sent : s.phase === 'dead' || choosing) ? {
+      bench: (s.teams[s.user].bench || []).map(p => ({ id: p.id, name: p.name + BM_form(p.form) })),
+      lineup: s.teams[s.user].lineup.map((p, i) => ({ i, name: p.name + BM_form(p.form), pos: BM_POS[p.pos] || '', on: s.batSide === s.user && (i === s.batter || s.runners.some(r => r.i === i && !r.out && !r.scored)) })),
+    } : null,
   };
 }
 
@@ -386,7 +397,7 @@ const BM_plain = { minHeight: 48, padding: '8px 14px', borderRadius: 10, border:
 const BM_primary = { ...BM_plain, background: BM_UI.gold, color: '#1b2430', border: `1px solid ${BM_UI.gold}` };
 
 function BM_Menu({ G, h, onClose, onQuit, refresh }) {
-  const [ask, setAsk] = React.useState(false);
+  const [ask, setAsk] = React.useState(false), [pick, setPick] = React.useState(null);
   const modes = [['direct', '직접 하기'], ['intervene', '승부처만 직접'], ['sim', '컴퓨터에 맡기기']];
   return (
     <div data-bm="menu-panel" style={BM_shade}>
@@ -404,9 +415,23 @@ function BM_Menu({ G, h, onClose, onQuit, refresh }) {
         <div style={{ fontSize: 12, color: BM_UI.mute, fontWeight: 700 }}>투수 교체</div>
         {h.relief && h.relief.length ? (
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {h.relief.map(p => <button key={p.i} data-bm={'relief-' + p.i} onClick={() => { if (G.pvp) G.pvp.wantSub = p.id; else BBRules.changePitcher(G.s, p.id); refresh(); if (G.pvp) onClose(); }} style={{ ...BM_plain, flex: '1 1 120px' }}>{p.name}</button>)}
+            {h.relief.map(p => <button key={p.i} data-bm={'relief-' + p.i} onClick={() => { if (G.pvp) G.pvp.wantSub = p.id; else BBRules.changePitcher(G.s, p.id); refresh(); if (G.pvp) onClose(); }} style={{ ...BM_plain, flex: '1 1 120px' }}>{p.name}<span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: p.arm < 50 ? '#ff9a8a' : BM_UI.mute }}>체력 {p.arm}%</span></button>)}
           </div>
         ) : <div style={{ fontSize: 13, color: BM_UI.mute }}>{h.relief ? '남은 투수가 없습니다.' : '우리 팀 수비 중, 투구 전에만 바꿀 수 있습니다.'}</div>}
+        <div style={{ fontSize: 12, color: BM_UI.mute, fontWeight: 700 }}>선수 교체 (대타 · 대주자 · 대수비)</div>
+        {!h.swap ? <div style={{ fontSize: 13, color: BM_UI.mute }}>투구 전에만 바꿀 수 있습니다.</div>
+          : !h.swap.bench.length ? <div style={{ fontSize: 13, color: BM_UI.mute }}>남은 후보가 없습니다.</div>
+          : (<>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {h.swap.bench.map(p => <button key={p.id} data-bm={'bench-' + p.id} aria-pressed={pick === p.id} onClick={() => setPick(pick === p.id ? null : p.id)} style={{ ...(pick === p.id ? BM_primary : BM_plain), flex: '1 1 120px' }}>{p.name}</button>)}
+            </div>
+            {pick && h.swap.bench.some(p => p.id === pick) && (<>
+              <div style={{ fontSize: 13, color: BM_UI.mute }}>누구 자리에 넣을까요? 나간 선수는 이 경기에 다시 나오지 못합니다.</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 6 }}>
+                {h.swap.lineup.map(p => <button key={p.i} data-bm={'slot-' + p.i} onClick={() => { if (G.pvp) G.pvp.wantSwap = { slot: p.i, id: pick }; else BBRules.substitute(G.s, G.s.user, p.i, pick); setPick(null); refresh(); if (G.pvp) onClose(); }} style={{ ...BM_plain, minHeight: 44, padding: '6px 8px', fontSize: 14, textAlign: 'left', border: `1px solid ${p.on ? BM_UI.gold : BM_UI.edge}` }}>{p.i + 1}번 {p.name}<span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: BM_UI.mute }}>{p.pos}{p.on ? ' · 타석/주자' : ''}</span></button>)}
+              </div>
+            </>)}
+          </>)}
         {h.pvp && <div style={{ fontSize: 13, color: BM_UI.mute }}>친구 대결은 멈추지 않습니다. 나가면 경기가 끝납니다.</div>}
         <button data-bm="resume" onClick={onClose} style={{ ...BM_primary, marginTop: 6 }}>계속하기</button>
         {ask ? (

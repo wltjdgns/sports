@@ -59,9 +59,11 @@ function App({ start }) {
     const c = clubRef.current, next = c && BBClub.nextGame(c);
     if (!next) return;
     act(k => BBClub.setSettings(k, { innings, assist }));
+    // both sides as they take the field today: condition and energy counted in, the pitchers in the order they come out
+    const mine = BBClub.matchTeam(c, c), theirs = BBClub.matchTeam(c, next.opponent);
     const m = {
       key: Date.now() + ':' + Math.random().toString(36).slice(2, 8), control, innings: c.settings.innings, assist: { ...c.settings.assist },
-      userSide: next.home ? 'home' : 'away', home: next.home ? c : next.opponent, away: next.home ? next.opponent : c, opponent: next.opponent,
+      userSide: next.home ? 'home' : 'away', home: next.home ? mine : theirs, away: next.home ? theirs : mine, opponent: next.opponent,
       seed: Math.floor(Math.random() * 4294967296),
     };
     setMatch(m);
@@ -145,11 +147,13 @@ function App({ start }) {
   } else if (screen === 'result' && result) {
     content = <BS_Result club={club} result={result} store={store} onHome={() => setScreen('home')} onNextSeason={nextSeason} />;
   } else if (screen === 'roster') {
-    content = <BS_Roster club={club} go={go} onPick={id => { setPlayerId(id); setScreen('player'); }} />;
+    content = <BS_Roster club={club} go={go} act={act} onPick={id => { setPlayerId(id); setScreen('player'); }} />;
   } else if (screen === 'player' && player) {
     content = <BS_Player key={player.id} club={club} player={player} act={act} onBack={() => setScreen('roster')} />;
   } else if (screen === 'standings') {
     content = <BS_Standings club={club} go={go} />;
+  } else if (screen === 'records') {
+    content = <BS_Records club={club} go={go} />;
   } else if (screen === 'schedule') {
     content = <BS_Schedule club={club} go={go} />;
   } else if (screen === 'pvp') {

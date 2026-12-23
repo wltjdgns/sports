@@ -356,8 +356,9 @@ function dress(f, team, pants, number, name, road) {
 }
 
 // Poses are joint angles in degrees. tw: hips yaw, sp/hd: spine and head, s/e: shoulder and elbow, h/k: hip and knee,
-// bat: the bat in the right hand, fw: metres the body has moved forward, sd: metres it has moved to its left.
-const ZERO = { tw: 0, fw: 0, sd: 0, sp: [0, 0, 0], hd: [0, 0, 0], sL: [4, 0, 7], eL: [-12, 0, 0], sR: [4, 0, -7], eR: [-12, 0, 0], hL: [0, 0, 4], kL: 0, hR: [0, 0, -4], kR: 0, bat: [0, 0, 0] };
+// bat: the bat in the right hand, fw: metres the body has moved forward, sd: metres it has moved to its left,
+// lean: the whole body tipped forward about the hips (negative: back), up: metres it is off the ground.
+const ZERO = { tw: 0, fw: 0, sd: 0, lean: 0, up: 0, sp: [0, 0, 0], hd: [0, 0, 0], sL: [4, 0, 7], eL: [-12, 0, 0], sR: [4, 0, -7], eR: [-12, 0, 0], hL: [0, 0, 4], kL: 0, hR: [0, 0, -4], kR: 0, bat: [0, 0, 0] };
 const pose = p => ({ ...ZERO, ...p });
 const POSE = {
   stand: pose({}),
@@ -432,6 +433,21 @@ const SWING = [
   [0.7, pose({ tw: 110, sd: 0.2, sp: [2, 72, -6], hd: [0, -108, 0], sR: [-112, 0, 58], eR: [-84, 0, 0], hL: leg(-0.14, -0.88, 0.44), kL: 6, hR: leg(0.1, -0.93, -0.35), kR: 30, bat: [-140, 0, 44] })],
   [1, pose({ tw: 114, sd: 0.18, sp: [-4, 80, -8], hd: [0, -112, 0], sR: [-124, 0, 62], eR: [-110, 0, 0], hL: leg(-0.16, -0.89, 0.42), kL: 8, hR: leg(0.12, -0.93, -0.34), kR: 30, bat: [-178, 0, 30] })],
 ];
+// Fielding and baserunning, right-handed (the glove is on the left hand), written like the delivery with the arms as directions.
+const FIELD = {
+  // the glove goes to the ball: over the head for a fly, in front of the chest for a throw, down in the dirt for a grounder
+  hi: pose({ d: 1, sp: [-8, 0, 0], hd: [-26, 0, 0], aL: [0.2, 0.8, 0.56], bL: [0.05, 0.95, 0.3], aR: [-0.35, 0.3, 0.88], bR: [0.1, 0.9, 0.42], hL: leg(0.14, -1, 0.14), kL: 16, hR: leg(-0.14, -1, -0.12), kR: 20 }),
+  mid: pose({ d: 1, sp: [12, 0, 0], hd: [-8, 0, 0], aL: [0.2, -0.45, 0.87], bL: [-0.12, 0.4, 0.9], aR: [-0.22, -0.55, 0.8], bR: [0.2, 0.3, 0.93], hL: leg(0.22, -1, 0.28), kL: 32, hR: leg(-0.22, -1, 0.22), kR: 32 }),
+  lo: pose({ d: 1, sp: [68, 0, 0], hd: [-44, 0, 0], aL: [0.12, -0.3, 0.95], bL: [-0.06, -0.5, 0.86], aR: [-0.14, -0.3, 0.94], bR: [0.08, -0.5, 0.86], hL: leg(0.45, -0.5, 0.75), kL: 96, hR: leg(-0.45, -0.5, 0.75), kR: 96 }),
+  // the ball brought in to the chest
+  hold: pose({ d: 1, sp: [8, 0, 0], aL: [0.25, -0.82, 0.5], bL: [-0.6, 0.3, 0.74], aR: [-0.25, -0.82, 0.5], bR: [0.6, 0.3, 0.74], hL: leg(0.14, -1, 0.1), kL: 16, hR: leg(-0.14, -1, 0.04), kR: 14 }),
+  // a dive: stretched out in the air, flat on the ground, up on one knee
+  fly: pose({ d: 1, lean: 76, up: 0.4, sp: [4, 0, 0], hd: [-52, 0, 0], aL: [0.16, 0.96, 0.22], bL: [0.08, 0.99, 0.1], aR: [-0.5, 0.45, 0.74], bR: [-0.15, 0.9, 0.4], hL: leg(0.12, -1, -0.24), kL: 22, hR: leg(-0.16, -1, -0.06), kR: 48 }),
+  prone: pose({ d: 1, lean: 87, sp: [0, 0, 0], hd: [-46, 0, 0], aL: [0.18, 0.97, 0.14], bL: [0.1, 0.99, 0.06], aR: [-0.62, 0.4, 0.68], bR: [-0.1, 0.92, 0.38], hL: leg(0.14, -1, -0.04), kL: 6, hR: leg(-0.2, -1, -0.02), kR: 24 }),
+  rise: pose({ d: 1, lean: 14, sp: [26, 0, 0], hd: [-18, 0, 0], aL: [0.25, -0.75, 0.6], bL: [-0.55, 0.3, 0.78], aR: [-0.25, -0.75, 0.6], bR: [0.55, 0.3, 0.78], hL: leg(0.16, -0.22, 0.96), kL: 98, hR: leg(-0.12, -1, -0.16), kR: 100 }),
+  // feet first into the bag: sitting back on one bent leg with the other out in front
+  slide: pose({ d: 1, lean: -78, sp: [58, 0, 0], hd: [8, 0, 0], aL: [0.85, 0.3, 0.42], bL: [0.45, 0.85, 0.28], aR: [-0.85, 0.3, 0.42], bR: [-0.45, 0.85, 0.28], hL: [-14, 80, 0], kL: 116, hR: leg(-0.08, -1, 0.16), kR: 8 }),
+};
 const smooth = t => t * t * (3 - 2 * t);
 const ARM = ['aL', 'bL', 'aR', 'bR'], unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 function slerp(a, b, t) {
@@ -441,8 +457,21 @@ function slerp(a, b, t) {
   const ka = Math.sin((1 - t) * w) / s, kb = Math.sin(t * w) / s;
   return a.map((v, i) => v * ka + b[i] * kb);
 }
+// The same pose with its arms as directions, so that it can be blended with one written that way.
+function dirs(p) {
+  if (p.d) return p;
+  if (p.dd) return p.dd;
+  const o = { ...p, d: 1 };
+  for (const [s, z] of [['L', 6], ['R', -6]]) {
+    const sh = p['s' + s], el = p['e' + s];
+    o['b' + s] = VT.set(0, -1, 0).applyEuler(EU.set(el[0] * D, el[1] * D, el[2] * D)).applyEuler(EU.set(sh[0] * D, sh[1] * D, (sh[2] + z) * D)).toArray();
+    o['a' + s] = VT.set(0, -1, 0).applyEuler(EU).toArray();
+  }
+  return (p.dd = o);
+}
 function mix(a, b, t) {
   const o = {};
+  if (!a.d !== !b.d) { a = dirs(a); b = dirs(b); }
   for (const k in ZERO) o[k] = Array.isArray(ZERO[k]) ? a[k].map((v, i) => v + (b[k][i] - v) * t) : a[k] + (b[k] - a[k]) * t;
   if (a.d && b.d) { o.d = 1; for (const k of ARM) o[k] = slerp(a[k], b[k], t); }
   return o;
@@ -462,8 +491,17 @@ function runPose(t) {
   const a = t * Math.PI * 2, s = Math.sin(a);
   return pose({ sp: [14, 0, 0], hd: [-10, 0, 0], sL: [42 * s, 0, 6], eL: [-86, 0, 0], sR: [-42 * s, 0, -6], eR: [-86, 0, 0], hL: [-12 - 42 * s, 0, 2], kL: 12 + 66 * Math.max(0, Math.cos(a)), hR: [-12 + 42 * s, 0, -2], kR: 12 + 66 * Math.max(0, -Math.cos(a)) });
 }
-const VT = new THREE.Vector3(), VU = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), QI = new THREE.Quaternion();
-// Puts a figure at engine (x, y), turned to face (dx, dy), in the given pose. o: { left, scale, bat, who (the player: height, build), far }
+// A fielder's throw is the second half of the delivery made on the spot: 0.5 the arm back, 0.76 the ball away, 1 the finish.
+const throwPose = u => { const p = keyed(PITCH, u); p.fw = 0; return p; };
+const reach = z => (z < 1.2 ? mix(FIELD.lo, FIELD.mid, smooth(clamp((z - 0.3) / 0.8, 0, 1))) : mix(FIELD.mid, FIELD.hi, smooth(clamp((z - 1.3) / 1, 0, 1))));
+const DIVE = [[0.22, FIELD.fly], [0.32, FIELD.prone], [0.56, FIELD.prone], [0.82, FIELD.rise], [1, FIELD.hold]];
+// up from a slide: through a squat over the feet
+const RISE = [[0, FIELD.slide], [0.5, POSE.crouch], [1, POSE.stand]];
+const VT = new THREE.Vector3(), VU = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), QI = new THREE.Quaternion(), EU = new THREE.Euler();
+// the parts that can be the lowest when the body is not upright, with their thickness
+const LIE = [['hips', 0.14], ['sL', 0.1], ['sR', 0.1], ['handL', 0.05], ['handR', 0.05], ['hd', 0.02]];
+// Puts a figure at engine (x, y), turned to face (dx, dy), in the given pose.
+// o: { left, scale, bat, bare (no glove: a runner), who (the player: height, build), far, turn (0..1: how much of the way round to the new facing this frame) }
 function place(f, x, y, dx, dy, p, o) {
   const who = o.who || {}, b = SPEC[who.build] ? who.build : 'normal';
   let g = f.rigs[b];
@@ -478,13 +516,13 @@ function place(f, x, y, dx, dy, p, o) {
   const J = g.J, left = !!o.left, k = (o.scale || 1) * (clamp(+who.height || 180, 160, 205) / 180), kk = k * g.norm, sp = g.splay;
   const r = (j, a, z) => j.rotation.set(a[0] * D, a[1] * D, (a[2] + (z || 0)) * D);
   f.root.visible = true;
-  if (dx || dy) f.yaw = Math.atan2(dx, -dy);
+  if (dx || dy) { const ya = Math.atan2(dx, -dy); f.yaw = o.turn ? f.yaw + Math.atan2(Math.sin(ya - f.yaw), Math.cos(ya - f.yaw)) * o.turn : ya; }
   f.root.rotation.y = f.yaw;
   f.root.scale.set(left ? -k : k, k, k);
   g.num.scale.x = g.numF.scale.x = left ? -1 : 1;
   const sd = p.sd * (left ? -1 : 1);
   f.root.position.set(x + Math.sin(f.yaw) * p.fw + Math.cos(f.yaw) * sd, 0, -y + Math.cos(f.yaw) * p.fw - Math.sin(f.yaw) * sd);
-  J.hips.rotation.set(0, p.tw * D, 0);
+  J.hips.rotation.set(p.lean * D, p.tw * D, 0);
   r(J.sp, p.sp); r(J.hd, p.hd); r(J.hL, p.hL); r(J.hR, p.hR); r(J.bat, p.bat);
   if (p.d) {
     for (const s of ['L', 'R']) {
@@ -493,14 +531,16 @@ function place(f, x, y, dx, dy, p, o) {
     }
   } else { r(J.sL, p.sL, sp); r(J.eL, p.eL); r(J.sR, p.sR, -sp); r(J.eR, p.eR); }
   J.kL.rotation.x = p.kL * D; J.kR.rotation.x = p.kR * D;
-  g.bat.visible = g.helmet.visible = !!o.bat; g.glove.visible = !o.bat;
+  g.bat.visible = g.helmet.visible = !!o.bat; g.glove.visible = !o.bat && !o.bare;
   // outlines are too thin to see from the far camera
   if (g.far !== !!o.far) { g.far = !!o.far; for (const l of g.lines) l.visible = !g.far; }
-  // stand the lower foot on the ground
+  // stand the lower foot on the ground, or whatever is lowest when he is down
   J.hips.position.y = g.hipY;
   f.root.updateMatrixWorld(true);
-  const low = Math.min(J.footL.getWorldPosition(VT).y, J.footR.getWorldPosition(VT).y);
-  J.hips.position.y = g.hipY - (low - g.foot * kk) / kk;
+  let low = Math.min(J.footL.getWorldPosition(VT).y, J.footR.getWorldPosition(VT).y) - g.foot * kk;
+  if (p.lean) for (const [j, r] of LIE) low = Math.min(low, J[j].getWorldPosition(VT).y - r * kk);
+  J.hips.position.y = g.hipY - low / kk;
+  f.root.position.y = p.up * k;
   if (!o.bat) return;
   // the lower hand takes the handle just under the upper one: turn the shoulder and bend the elbow until it reaches
   f.root.updateMatrixWorld(true);
@@ -567,6 +607,18 @@ const frac = s => s.tick + s.acc / 20000;
 const SWING_MS = 340;
 const pantsOf = side => (side === 'home' ? '#f3f1ea' : '#aeb4bd');
 
+// What the engine is about to do, found by running a copy of the game ahead: the first event of this type within n ticks
+// of this play, with the height of the ball at that moment. (A PvP picture is a view laid over the real state.)
+function ahead(s, n, type) {
+  const c = R.restore(R.snapshot(Object.getPrototypeOf(s) === Object.prototype ? s : Object.getPrototypeOf(s)));
+  for (let id = c.evId; n > 0 && c.phase === 'play'; n--, id = c.evId) {
+    R.step(c, null, R.DT_MS);
+    const e = c.events.find(q => q.id > id && q.type === type);
+    if (e) return { ...e, z: c.ball.z };
+  }
+  return null;
+}
+
 // o: { view, top, bottom, now, user }. Returns the projector { gl, F, cx, pt(x, y, z) -> [sx, sy, depth], mound }.
 function render(host, W, H, dpr, s, m, o) {
   if (S.ok === null) { try { init(); } catch (e) { S.ok = false; console.warn('3D off', e); } }
@@ -585,10 +637,21 @@ function render(host, W, H, dpr, s, m, o) {
   dyn.push += ((fl ? 0.45 + 0.55 * fl : 0.45 * smooth(windK(s.sel))) - dyn.push) * ease(fl ? 0.3 : 0.1);
   const sway = [Math.sin(now / 1700) * 0.03, Math.sin(now / 1300) * 0.015], k = dyn.push;
   let T, bigT = 1, vmode = pitchView ? 'pitch' : 'field';
+  // a ball in play is carried a little past the last tick, so 60 Hz frames stay smooth
+  const carry = b.mode === 'hit' && (s.phase === 'play' || s.phase === 'dead') ? s.acc / 1e6 : 0, bx = b.x + b.vx * carry, by = b.y + b.vy * carry, bz = Math.max(0, b.z + b.vz * carry);
+  const hc = m.hrCam, sure = !pitchView && !!hc && b.mode === 'hit' && now - hc.at < 12000;
   const open = bt.lineup[s.batter] && bt.lineup[s.batter].bats === 'L' ? -1 : 1;
   if (mound) T = { p: E(-4 + sway[0] * 8, R.RUBBER + 60 - 9 * k, 6 - 1.2 * k + sway[1] * 8), l: E(0, 0, Z.midZ), F: Math.min(avail * 19, W * 13) * (1 + 0.1 * k), cy: o.top + avail * 0.36, near: 2 };
   else if (pitchView) T = { p: E(sway[0] + open * 0.28 * clamp((W / avail - 0.8) / 0.8, 0, 1), -4.4 + 0.55 * k, 1.5 - 0.1 * k + sway[1]), l: E(0, 14, 0.98), F: Math.min(W * 1.9, avail * 1.62) * (1 + 0.07 * k), cy: o.top + avail * 0.4, near: 0.25 };
-  else {
+  else if (sure) {
+    // a ball that is plainly gone is followed from low behind it: the camera sets off from behind the plate along the ball's
+    // line and climbs slowly, looking half way up to the ball so that the wall and the stands it is heading for stay in the
+    // picture, and closing in as the ball comes down toward them
+    const u = Math.hypot(bx, by), g = 0.35 * u - 10, cz = 2.4 + 0.05 * u, F0 = Math.max(W, H) * 0.8, cy = o.top + avail * 0.5;
+    const up = Math.atan2(bz - cz, Math.max(1, u - g)) / 2, lz = Math.max(R.FENCE_H + 2, cz + (u - g) * Math.tan(up));
+    T = { p: E(hc.dx * g + hc.dy * 4, hc.dy * g - hc.dx * 4, cz), l: E(bx, by, lz), F: clamp((0.7 * (cy - o.top)) / Math.max(0.01, Math.tan(up)), F0 * 0.8, F0 * 2.2), cy, near: 1 };
+    bigT = 1.5;
+  } else {
     // fit fair territory into the free rectangle; while the ball is live the camera comes down and in and goes with it
     const el0 = (W / avail > 1.25 ? 36 : 56) * D, dist0 = 250, tgt = [0, 56], c = S.cam, key = sz + o.top + o.bottom;
     if (!S.fc || S.fc.key !== key) {
@@ -610,7 +673,7 @@ function render(host, W, H, dpr, s, m, o) {
     bigT = clamp(3600 / T.F, 2.8, 5);
   }
   // from one view to the next the camera flies instead of cutting (unless the picture has been away for a while)
-  const vk = mound ? 'mound' : o.view, cv = S.cv;
+  const vk = mound ? 'mound' : sure ? 'sure' : o.view, cv = S.cv;
   // (not to or from the centre-field camera: that would be a trip across the whole park with the ball already in play)
   if (cv && cv.key !== vk) S.tr = dtc > 0 && dtc < 400 && !(s.auto && s.fast) && vk !== 'mound' && cv.key !== 'mound' ? { at: now, ms: vk === 'field' ? 850 : 600, p: cv.p.clone(), l: cv.l.clone(), F: cv.F, cy: cv.cy, near: cv.near, big: cv.big, mode: S.mode } : null;
   let big = bigT;
@@ -634,10 +697,28 @@ function render(host, W, H, dpr, s, m, o) {
     dress(f, team, pantsOf(side), who && who.number, who && who.name, road && side === 'away');
     let dx = face[0] - x, dy = face[1] - y;
     if (f.key === key && f.last && opt.run) { const mx = x - f.last[0], my = y - f.last[1]; if (mx * mx + my * my > 1e-6) { dx = mx; dy = my; } else { dx = 0; dy = 0; } }
+    // soft: the pose and the facing follow what is asked for instead of jumping to it, so one move runs into the next
+    // (a pose that has been asked for long enough has been reached, and is used as it is)
+    if (opt.soft) {
+      const same = f.key === key && f.sp && now - f.sAt < 250;
+      if (f.tg !== p) { f.tg = p; f.tgAt = now; }
+      if (same && now - f.tgAt < 300) p = mix(f.sp, p, ease(0.4));
+      f.sp = p; f.sAt = now; opt.turn = same ? ease(0.35) : 0;
+    }
     f.key = key; f.last = [x, y];
     place(f, x, y, dx, dy, p, { ...opt, scale: big, who, far: !pitchView });
   };
   const sel = s.sel, wind = sel && sel.stage === 'windup' ? clamp((frac(s) - sel.at) / 30, 0, 1) * 0.76 : s.phase === 'flight' && s.pitch ? 0.76 + 0.24 * clamp((frac(s) - s.pitch.t0) / 14, 0, 1) : 0;
+  // Fielding and running moves, read off what has changed since the last frame: who has just got the ball, who has just let it go.
+  // A.f[i]: fielder i's move { dive, got (when, ms), z (how high the ball was), thr (the throw to come: tick, base), rel (released, ms), to, u }
+  // A.r[i]: the slide of the runner with lineup index i { to (the base), end (when he reached it, ms) }, A.ms[i]: when fielder i last stood still
+  const A = m.an || (m.an = { f: [], r: [], ms: [], mode: '', holder: -1, z: 0 }), tk = frac(s);
+  if (s.phase !== 'play' && s.phase !== 'dead') A.f.length = A.r.length = 0;
+  else if (b.mode === 'held' && b.holder >= 0 && s.phase === 'play' && !(A.mode === 'held' && A.holder === b.holder)) {
+    const q = A.f[b.holder], a = q && q.dive && !q.got ? q : (A.f[b.holder] = {}), e = s.auto && s.fast ? null : ahead(s, 60, 'throw');
+    a.got = now; a.z = A.z; a.thr = e && { tick: e.tick + 1, base: e.base };
+  } else if (b.mode === 'throw' && A.mode === 'held' && A.holder >= 0) { const a = A.f[A.holder] || (A.f[A.holder] = {}); a.rel = now; a.to = b.to; a.u0 = a.u || 0.66; }
+  A.mode = b.mode; A.holder = b.holder; A.z = b.mode === 'hit' ? b.z : 1.4;
   s.fielders.forEach((f, i) => {
     const P = i ? ft.lineup[f.i] : ft.pitchers[s.mound[s.fldSide]], was = m.was && m.was[i], mv = m.mv || (m.mv = []);
     // the engine steps 50 times a second and the screen draws more often: a frame with no step in it is not a fielder standing still
@@ -646,12 +727,57 @@ function render(host, W, H, dpr, s, m, o) {
     (m.was || (m.was = []))[i] = [f.x, f.y];
     if (pitchView && i === 1) { if (mound) put('c', ft, s.fldSide, null, 0, -1.3, [0, 10], POSE.crouch, {}); return; }
     if (pitchView && i === 0) { const pp = keyed(PITCHES[P.pitchForm] || PITCH, wind); if (!wind) pp.sp[0] += Math.sin(now / 700) * 1.4; return put('f0', ft, s.fldSide, P, f.x, f.y, [0, 0], pp, { left: P && P.throws === 'L' }); }
-    put('f' + i, ft, s.fldSide, P, f.x, f.y, pitchView || !live(s) ? [0, 0] : [b.x, b.y], moving ? runPose((now / 420) % 1) : i === 1 ? POSE.crouch : POSE.ready, { run: moving });
+    const left = P && P.throws === 'L', idle = moving ? runPose((now / 420) % 1) : i === 1 ? POSE.crouch : POSE.ready;
+    if (pitchView) return put('f' + i, ft, s.fldSide, P, f.x, f.y, [0, 0], idle, { run: moving, left });
+    if (!moving || A.ms[i] == null) A.ms[i] = now;
+    let p = idle, face = live(s) ? [b.x, b.y] : [0, 0], run = moving;
+    const a = A.f[i];
+    if (a) {
+      face = [f.x, f.y];
+      if (a.rel) {
+        // the ball is away: the arm comes through and across
+        const t = now - a.rel;
+        if (t > 520) A.f[i] = null;
+        else { p = throwPose(a.u0 + (1 - a.u0) * clamp(t / 300, 0, 1)); face = R.BASES[a.to]; run = false; }
+      } else if (a.got && !(b.mode === 'held' && b.holder === i)) A.f[i] = null;
+      else {
+        // the glove closes on the ball and brings it in; a dive plays through to getting up; then the arm goes back for the throw to come
+        if (a.got && !(moving && now - a.got > 300)) p = mix(reach(a.z), FIELD.hold, smooth(clamp((now - a.got) / 260, 0, 1)));
+        if (a.dive) { const t = (now - a.dive) / 900; if (t < 1) p = keyed([[0, idle], ...DIVE], t); else if (!a.got) A.f[i] = null; }
+        const w = a.thr ? 1 - (a.thr.tick - tk) / 16 : 0;
+        if (w > 1.25) a.thr = null;
+        else if (w > 0) { a.u = 0.5 + 0.26 * Math.min(1, w); p = mix(p, throwPose(a.u), smooth(clamp(w * 3, 0, 1))); face = R.BASES[a.thr.base]; run = false; }
+      }
+    } else if (pl && s.phase === 'play' && b.mode === 'hit' && i === pl.chaser) {
+      // the glove goes out as the ball arrives
+      const tta = pl.eta - tk;
+      if (tta < 14) p = mix(idle, reach(b.z), smooth(clamp(1 - tta / 14, 0, 1)));
+      // at full stretch: still running when the ball gets there, and it is a fly that will be down near the grass by then
+      // or a hard grounder an infielder has had to go a long way for
+      const t = tta * 0.02, low = b.z + b.vz * t - 4.9 * t * t < 1.6, ran = now - A.ms[i];
+      if (tta < 10 && tta > 2 && moving && (pl.fly ? low && ran > 200 : i <= 5 && ran > 640 && Math.hypot(b.vx, b.vy) > 20)) A.f[i] = { dive: now };
+    } else if (pl && b.mode === 'throw' && i === pl.cover[b.to]) {
+      const w = smooth(clamp(1 - (b.t1 - tk) / 12, 0, 1));
+      p = mix(idle, FIELD.mid, w);
+      if (w > 0.3) run = false;
+    }
+    put('f' + i, ft, s.fldSide, P, f.x, f.y, face, p, { run, left, soft: true });
   });
   for (const r of s.runners) {
     if (r.out || r.scored || (pitchView && r.from <= 0)) continue;
-    const run = r.p !== r.target;
-    put('r' + r.i, bt, s.batSide, bt.lineup[r.i], r.x, r.y, [0, R.RUBBER], run ? runPose((r.p * 9) % 1) : POSE.stand, { run, bat: false });
+    const run = r.p !== r.target, gap = (r.target - r.p) * R.BASE, to = r.target;
+    let p = run ? runPose((r.p * 9) % 1) : POSE.stand, q = pitchView ? null : A.r[r.i];
+    // a close play at second, third or home (the ball on its way there or in a glove nearby), and every steal: he goes in feet first
+    if (!pitchView && !q && run && gap > 0 && gap < 3.4 && to >= 2 && Number.isInteger(to) && (r.steal || (b.mode === 'throw' && b.to === to) || (b.mode === 'held' && b.holder >= 0 && Math.hypot(s.fielders[b.holder].x - R.BASES[to][0], s.fielders[b.holder].y - R.BASES[to][1]) < 12))) q = A.r[r.i] = { to, end: 0 };
+    // (if he has gone straight on for the next base, he is simply running again)
+    if (q && run && to !== q.to) q = A.r[r.i] = null;
+    if (q) {
+      // he stays down for a moment on the bag, then gets up
+      if (!run && !q.end) q.end = now;
+      const up = q.end ? (now - q.end - 250) / 450 : 0;
+      if (up >= 1) A.r[r.i] = null; else p = up > 0 ? keyed(RISE, up) : FIELD.slide;
+    }
+    put('r' + r.i, bt, s.batSide, bt.lineup[r.i], r.x, r.y, q ? [r.x, r.y] : [0, R.RUBBER], p, { run, bare: true, soft: !pitchView });
   }
   if (pitchView) {
     const B = bt.lineup[s.batter], dir = B.bats === 'L' ? -1 : 1, bunt = s.bat && s.bat.bunt, since = m.swingAt == null ? -1 : now - m.swingAt;
@@ -674,10 +800,10 @@ function render(host, W, H, dpr, s, m, o) {
   let x = b.x, y = b.y, z = b.z, show = !(b.mode === 'dead' || (b.mode === 'held' && b.holder < 0));
   if (b.mode === 'pitch' && s.pitch) { const w = R.pitchAt(s.pitch, Math.min(1.12, (frac(s) - s.pitch.t0) / (s.pitch.t1 - s.pitch.t0))); x = w.x; y = w.y; z = w.z; }
   else if (pitchView) show = false;
-  else if (b.mode === 'hit' && s.phase === 'play') { const f = s.acc / 1e6; x += b.vx * f; y += b.vy * f; z = Math.max(0, z + b.vz * f); }
+  else if (carry) { x = bx; y = by; z = bz; }
   S.ball.visible = S.blob.visible = show;
   if (show) {
-    const p = E(x, y, Math.max(z, 0.04)), d = p.distanceTo(S.cam.position), r = Math.max(0.045, ((pitchView ? 2.2 : 3.4) * d) / F);
+    const p = E(x, y, Math.max(z, 0.04)), d = p.distanceTo(S.cam.position), r = Math.max(0.045, ((pitchView ? 2.2 : sure ? 4.6 : 3.4) * d) / F);
     S.ball.position.copy(p); S.ball.scale.setScalar(r);
     S.blob.position.set(x, 0.05, -y); S.blob.scale.setScalar(r * (1.15 + Math.min(1.5, z * 0.03)));
     S.blob.material.opacity = 0.34 * clamp(1 - z / 70, 0.3, 1);
@@ -732,4 +858,4 @@ function shot(kind, o, w, h) {
   return url;
 }
 
-window.BD3 = { render, shot, THREE, mkFigure, place, dress, POSE, PITCH, PITCHES, batPose, keyed, runPose, state: S, init };
+window.BD3 = { render, shot, ahead, THREE, mkFigure, place, dress, POSE, FIELD, DIVE, RISE, PITCH, PITCHES, batPose, throwPose, keyed, mix, runPose, state: S, init };

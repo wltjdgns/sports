@@ -1,20 +1,26 @@
-// Club management screens: roster, player card, standings, schedule, result, settings.
+// Club management screens: roster, player card, standings, records, schedule, result, settings.
 // act(fn) runs fn(club) on the live club and saves when fn returns something truthy; it returns fn's result.
 
 // Feedback for the last edit; the element stays in the page so screen readers hear the change.
-function BS_Msg({ msg }) {
+// float: stays in view at the top of a long screen
+function BS_Msg({ msg, float }) {
+  const pin = float ? { position: 'sticky', top: 8, zIndex: 2, padding: '8px 12px', borderRadius: 10, background: 'var(--paper-raise)', border: '1px solid var(--hairline)' } : null;
   return (
-    <p data-msg={msg ? (msg.bad ? 'bad' : 'ok') : 'none'} role="status" style={{ ...BS_note, fontWeight: 600, display: msg ? 'block' : 'none', color: msg && msg.bad ? 'var(--danger)' : 'var(--good)' }}>
+    <p data-msg={msg ? (msg.bad ? 'bad' : 'ok') : 'none'} role="status" style={{ ...BS_note, ...pin, fontWeight: 600, display: msg ? 'block' : 'none', color: msg && msg.bad ? 'var(--danger)' : 'var(--good)' }}>
       {msg ? msg.text : ''}
     </p>
   );
 }
 
-function BS_Roster({ club, go, onPick }) {
+function BS_Roster({ club, go, onPick, act }) {
+  const [msg, setMsg] = React.useState(null);
+  const best = () => { const n = act(c => BBClub.bestLineup(c)); setMsg({ text: n ? `타자 ${n}명을 바꿨어요. 지친 선수는 쉬고 오늘 상태가 좋은 선수가 나갑니다.` : '지금 타순이 오늘 가장 좋은 구성이에요.' }); };
   return (
     <BS_Page>
       <BS_Header title="선수단" onBack={() => go('home')} right={<BS_Funds value={club.funds} />} />
-      <p style={BS_note}>선수를 누르면 능력치를 올리고 이름, 등번호, 타순을 고칠 수 있어요.</p>
+      <p style={BS_note}>선수를 누르면 능력치를 올리고, 쉬게 하거나 자리를 바꿀 수 있어요. 체력이 {BS_TIRED} 아래인 타자는 능력이 떨어지고, 투수는 체력만큼만 찬 팔로 나옵니다.</p>
+      {act && <BS_Button variant="secondary" data-action="best-lineup" onClick={best}>추천 라인업으로 바꾸기</BS_Button>}
+      <BS_Msg msg={msg} />
       <BS_RosterList club={club} onPick={onPick} />
     </BS_Page>
   );
@@ -38,14 +44,32 @@ function BS_StatRow({ player, stat, funds, onUp }) {
   );
 }
 
+const BS_TITLE = { avg: '타율', hr: '홈런', rbi: '타점', sb: '도루', so: '탈삼진', era: '평균자책점' };
+const BS_avg = (h, ab) => (ab > 0 ? (h / ab).toFixed(3).replace(/^0/, '') : '-');
+const BS_era = (ra, outs) => (outs > 0 ? ((ra * 27) / outs).toFixed(2) : '-');
+const BS_titleValue = t => (t.code === 'avg' ? BS_avg(t.value, 1) : t.code === 'era' ? t.value.toFixed(2) : t.value);
+// l: a line as BBClub.lineOf gives it
+const BS_lineText = (l, pitcher) => (pitcher
+  ? `${l.g}경기 · ${Math.floor(l.outs / 3)}${l.outs % 3 ? ' ' + (l.outs % 3) + '/3' : ''}이닝 · 평균자책점 ${BS_era(l.ra, l.outs)} · 탈삼진 ${l.so}`
+  : `${l.g}경기 · 타율 ${BS_avg(l.h, l.ab)} · ${l.h}안타 · ${l.hr}홈런 · ${l.rbi}타점 · ${l.sb}도루`);
+const BS_coin = <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--coin)', flexShrink: 0 }} />;
+
 function BS_Player({ club, player, act, onBack }) {
   const [name, setName] = React.useState(player.name);
   const [number, setNumber] = React.useState(String(player.number));
   const [msg, setMsg] = React.useState(null);
-  const say = (text, bad) => setMsg({ text, bad });
-  const pitcher = player.pos === 'P';
-  const order = club.lineup.findIndex(p => p.id === player.id);
-  const starter = club.pitchers[0].id === player.id;
+  const [busy, setBusy] = React.useState(false);
+  const busyRef = React.useRef(false), mounted = React.useRef(true);
+  React.useEffect(() => () => { mounted.current = false; }, []);
+  const say = (text, bad) => { if (mounted.current) setMsg({ text, bad }); };
+  const pitcher = player.pos === 'P', R = BBClub.ROTATION;
+  const order = club.lineup.findIndex(p => p.id === player.id), bench = !pitcher && order < 0;
+  const staff = club.pitchers.findIndex(p => p.id === player.id);
+  const role = pitcher ? (staff === 0 ? '다음 선발' : staff < R ? `선발 ${staff + 1}번째` : '불펜') : bench ? '' : `${order + 1}번 타자`;
+  const energy = BBClub.energy(player), form = Math.round((BBClub.formOf(club, player) - 1) * 100);
+  const season = BBClub.lineOf(club, player.id), live = BBClub.seasonResult(club) ? 0 : 1;
+  // a finished season is already in the career line
+  const career = Object.fromEntries(BBClub.STAT_KEYS.map((k, i) => [k, ((player.car || [])[i] || 0) + live * season[k]]));
 
   const saveName = () => {
     if (act(c => BBClub.rename(c, player.id, name))) { setName(name.trim()); say('이름을 바꿨어요.'); }
@@ -67,7 +91,41 @@ function BS_Player({ club, player, act, onBack }) {
     else say('자금이 모자라요.', true);
   };
   const move = d => { if (act(c => BBClub.swapLineup(c, order, order + d))) say(`${order + d + 1}번 타자로 옮겼어요.`); };
+  const swap = other => {
+    if (act(c => (bench ? BBClub.swapBench(c, other.id, player.id) : BBClub.swapBench(c, player.id, other.id)))) say(bench ? `${other.name} 선수 대신 주전으로 나갑니다.` : `${other.name} 선수와 바꿔 후보로 내렸어요.`);
+  };
+  // d places along the staff; the one who stood there comes the other way
+  const shift = d => {
+    const j = staff + d, other = club.pitchers[j];
+    if (!act(c => BBClub.movePitcher(c, player.id, d))) return;
+    say(j === 0 ? '다음 경기 선발로 올렸어요.' : j < R ? (staff < R ? `선발 ${j + 1}번째로 옮겼어요.` : `선발 ${j + 1}번째로 올렸어요. ${other.name} 선수는 불펜으로 갑니다.`) : `불펜으로 내렸어요. ${other.name} 선수가 선발 ${staff + 1}번째로 들어옵니다.`);
+  };
+  const toStarter = () => {
+    const was = club.pitchers[0];
+    if (act(c => BBClub.setStarter(c, player.id))) say(`다음 경기 선발로 정했어요. ${was.name} 선수는 ${staff < R ? `선발 ${staff + 1}번째로` : '불펜으로'} 갑니다.`);
+  };
+  // Spend the hub coin first, then use the coupon; if there was nothing to change the coin goes back.
+  const coupon = async (reason, use, done) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const n = BBClub.COUPON_COINS, { value: paid, ok } = await coinStatus(Coins.spend(n, reason));
+      if (!paid) return say(ok ? '코인이 모자라요.' : '코인을 쓰지 못했습니다. 잠시 후 다시 시도해 주세요.', true);
+      if (!act(c => use(c, player.id))) { Coins.earn(n, 'baseball-refund'); return say('쿠폰을 쓰지 못해 코인을 돌려 드렸어요.', true); }
+      say(done);
+    } finally {
+      busyRef.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
   const edit = { display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr) 76px', alignItems: 'center', gap: 8 };
+  const state = { display: 'grid', gridTemplateColumns: '48px minmax(0, 1fr) 104px', alignItems: 'center', gap: 8 };
+  const couponButton = (id, text, off, run) => (
+    <BS_Button variant="secondary" data-coupon={id} disabled={busy || off} aria-label={`${text}, 코인 ${BBClub.COUPON_COINS}개`} onClick={run} style={{ minHeight: 40, padding: '6px 8px', fontSize: 14, ...BS_tnum }}>
+      {text} {BS_coin}{BBClub.COUPON_COINS}
+    </BS_Button>
+  );
 
   return (
     <BS_Page>
@@ -80,10 +138,10 @@ function BS_Player({ club, player, act, onBack }) {
         }}>{player.number}</span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div data-player-name style={{ fontSize: 22, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{player.name}</div>
-          <div style={{ fontSize: 14, color: 'var(--ink-soft)' }}>
-            {BS_POS[player.pos]} · {BS_HAND[player.throws]}투{BS_HAND[player.bats]}타 · {pitcher ? (starter ? '선발' : '대기') : `${order + 1}번 타자`}
+          <div data-role={pitcher ? (staff < R ? 'rotation' : 'bullpen') : bench ? 'bench' : 'lineup'} style={{ fontSize: 14, color: 'var(--ink-soft)', wordBreak: 'keep-all' }}>
+            {[BS_POS[player.pos], `${BS_HAND[player.throws]}투${BS_HAND[player.bats]}타`, role].filter(Boolean).join(' · ')}
           </div>
-          {pitcher && <div style={{ fontSize: 13, color: 'var(--ink-mute)', marginTop: 2 }}>구종: {player.pitches.map(t => BS_PITCH[t]).join(', ')}</div>}
+          {pitcher && <div style={{ fontSize: 13, color: 'var(--ink-mute)', marginTop: 2, wordBreak: 'keep-all' }}>구종: {player.pitches.map(t => BS_PITCH[t]).join(', ')}</div>}
         </div>
         <div style={{ textAlign: 'center', flexShrink: 0 }}>
           <div style={{ fontSize: 12, color: 'var(--ink-mute)' }}>종합</div>
@@ -91,11 +149,64 @@ function BS_Player({ club, player, act, onBack }) {
         </div>
       </div>
 
+      <div data-state style={{ ...BS_card, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <span style={BS_label}>오늘 상태 · <span data-form={form} style={{ color: form < 0 ? 'var(--danger)' : form > 0 ? 'var(--good)' : 'var(--ink-mute)' }}>능력 {form > 0 ? '+' : ''}{form}%</span></span>
+          <CoinPill />
+        </div>
+        <div style={state}>
+          <span style={{ fontSize: 15, fontWeight: 700 }}>체력</span>
+          <BS_Energy p={player} width={0} height={10} />
+          {couponButton('rest', '회복', energy >= 100, () => coupon('baseball-rest', BBClub.restNow, '체력을 모두 회복했어요.'))}
+        </div>
+        <div style={state}>
+          <span style={{ fontSize: 15, fontWeight: 700 }}>컨디션</span>
+          <BS_Cond club={club} p={player} />
+          {couponButton('pep', '최상으로', BBClub.condition(club, player) >= 2, () => coupon('baseball-pep', BBClub.pepUp, '오늘 컨디션을 최상으로 올렸어요.'))}
+        </div>
+        <p style={{ ...BS_note, fontSize: 13 }}>
+          {pitcher ? '투수는 체력만큼만 찬 팔로 마운드에 오릅니다. 던지지 않은 날에 회복해요.' : `체력이 ${BS_TIRED} 아래면 능력이 떨어집니다. 경기에 나가면 줄고, 후보로 쉬면 회복해요.`} 컨디션은 경기일마다 바뀌고 한 단계에 능력 5%입니다.
+        </p>
+      </div>
+      <BS_Msg msg={msg} float />
+
+      {pitcher ? (
+        <div data-staff={staff} style={{ ...BS_card, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <span style={BS_label}>{staff < R ? `선발 로테이션 ${staff + 1}번째` : '불펜'}{staff === 0 ? ' · 다음 경기 선발' : ''}</span>
+          <div style={{ display: 'grid', gridTemplateColumns: staff < R ? '1fr 1fr 1fr' : '1fr 1fr', gap: 8 }}>
+            {staff < R
+              ? <>
+                <BS_Button variant="secondary" data-action="staff-up" disabled={staff === 0} onClick={() => shift(-1)} style={{ padding: '10px 4px' }}>▲ 앞으로</BS_Button>
+                <BS_Button variant="secondary" data-action="staff-down" onClick={() => shift(1)} style={{ padding: '10px 4px' }}>{staff === R - 1 ? '▼ 불펜으로' : '▼ 뒤로'}</BS_Button>
+              </>
+              : <BS_Button variant="secondary" data-action="staff-up" onClick={() => shift(R - 1 - staff)} style={{ padding: '10px 4px' }}>▲ 선발진으로</BS_Button>}
+            <BS_Button variant="secondary" data-action="starter" disabled={staff === 0} onClick={toStarter} style={{ padding: '10px 4px' }}>다음 선발로</BS_Button>
+          </div>
+          <p style={{ ...BS_note, fontSize: 13 }}>앞의 {R}명이 차례로 선발로 나가고, 던진 선발은 맨 뒤로 갑니다. 불펜은 체력이 많이 남은 투수부터 나와요.</p>
+        </div>
+      ) : (
+        <div data-swap={bench ? 'bench' : 'lineup'} style={BS_card}>
+          {!bench && (
+            <div style={{ ...edit, gridTemplateColumns: '64px 1fr 1fr', padding: '12px 12px 4px' }}>
+              <span style={BS_label}>타순 {order + 1}번</span>
+              <BS_Button variant="secondary" data-action="order-up" disabled={order === 0} onClick={() => move(-1)}>▲ 앞으로</BS_Button>
+              <BS_Button variant="secondary" data-action="order-down" disabled={order === 8} onClick={() => move(1)}>▼ 뒤로</BS_Button>
+            </div>
+          )}
+          <div style={{ ...BS_label, padding: '10px 12px 8px' }}>{bench ? '누구 대신 주전으로 나갈까요 · 수비 위치도 이어받아요' : '후보와 교체 · 누르면 자리를 바꿉니다'}</div>
+          {(bench ? club.lineup : club.bench).map((p, i) => <BS_PlayerRow key={p.id} club={club} p={p} lead={bench ? i + 1 : '후보'} onClick={() => swap(p)} />)}
+        </div>
+      )}
+
       <div data-stats style={{ ...BS_card, padding: '8px 14px' }}>
         {BBClub.upgradableStats(player).map(stat => <BS_StatRow key={stat} player={player} stat={stat} funds={club.funds} onUp={n => up(stat, n)} />)}
         <BS_Button variant="secondary" data-up-all onClick={() => upAll(5)} style={{ width: '100%', margin: '6px 0' }}>모든 능력치 +5</BS_Button>
       </div>
-      <BS_Msg msg={msg} />
+
+      <div data-lines style={{ ...BS_card, padding: '12px 14px', display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: '6px 12px', fontSize: 14, lineHeight: 1.5, ...BS_tnum }}>
+        <span style={BS_label}>이번 시즌</span><span data-line="season" style={{ wordBreak: 'keep-all' }}>{BS_lineText(season, pitcher)}</span>
+        <span style={BS_label}>통산</span><span data-line="career" style={{ wordBreak: 'keep-all', color: 'var(--ink-soft)' }}>{BS_lineText(career, pitcher)}</span>
+      </div>
 
       {pitcher && BBClub.learnablePitches(player).length > 0 && (
         <div data-learn style={{ ...BS_card, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -138,17 +249,6 @@ function BS_Player({ club, player, act, onBack }) {
             ? <BS_Segment name="pitch-form" options={[[0, '오버핸드'], [1, '사이드암'], [2, '언더핸드'], [3, '하이킥']]} value={player.pitchForm} onChange={v => act(c => BBClub.setLook(c, player.id, { pitchForm: v }))} />
             : <BS_Segment name="bat-form" options={[[0, '기본'], [1, '오픈'], [2, '웅크림'], [3, '레그킥']]} value={player.batForm} onChange={v => act(c => BBClub.setLook(c, player.id, { batForm: v }))} />}
         </div>
-        {pitcher ? (
-          <BS_Button variant="secondary" data-action="starter" disabled={starter} onClick={() => { if (act(c => BBClub.setStarter(c, player.id))) say('선발 투수로 정했어요.'); }}>
-            {starter ? '지금 선발 투수예요' : '선발로 지정'}
-          </BS_Button>
-        ) : (
-          <div style={{ ...edit, gridTemplateColumns: '64px 1fr 1fr' }}>
-            <span style={BS_label}>타순 {order + 1}번</span>
-            <BS_Button variant="secondary" data-action="order-up" disabled={order === 0} onClick={() => move(-1)}>▲ 앞으로</BS_Button>
-            <BS_Button variant="secondary" data-action="order-down" disabled={order === 8} onClick={() => move(1)}>▼ 뒤로</BS_Button>
-          </div>
-        )}
       </div>
     </BS_Page>
   );
@@ -160,9 +260,10 @@ const BS_td = { padding: '10px 4px', fontSize: 15, textAlign: 'right', borderTop
 function BS_Standings({ club, go }) {
   const rows = BBClub.standings(club);
   const cols = [['games', '경기'], ['wins', '승'], ['losses', '패'], ['draws', '무'], ['runsFor', '득점'], ['runsAgainst', '실점']];
+  const top = BS_topLeague(club), up = i => !top && i < BBClub.PROMOTE_RANK;
   return (
     <BS_Page width={640}>
-      <BS_Header title={`시즌 ${club.season.number} 순위표`} onBack={() => go('home')} />
+      <BS_Header title={`${BS_league(club.season.lg)} 순위표`} onBack={() => go('home')} right={<span style={BS_pill}>시즌 {club.season.number}</span>} />
       <div style={{ ...BS_card, padding: '4px 8px', overflowX: 'auto' }}>
         <table data-standings style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
@@ -175,8 +276,10 @@ function BS_Standings({ club, go }) {
           </thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={r.id} data-team={r.id} data-me={r.me || undefined} style={r.me ? { background: 'color-mix(in srgb, var(--accent) 16%, transparent)' } : null}>
-                <td style={{ ...BS_td, textAlign: 'center', fontWeight: 800, color: r.me ? 'var(--accent)' : 'var(--ink)' }}>{i + 1}</td>
+              <tr key={r.id} data-team={r.id} data-me={r.me || undefined} data-promote={up(i) || undefined} style={r.me ? { background: 'color-mix(in srgb, var(--accent) 16%, transparent)' } : null}>
+                <td style={{ ...BS_td, textAlign: 'center', fontWeight: 800, color: r.me ? 'var(--accent)' : 'var(--ink)', boxShadow: up(i) ? 'inset 3px 0 0 var(--coin)' : 'none' }}>
+                  {i + 1}{up(i) && <span style={{ display: 'block', fontSize: 10, lineHeight: 1, color: 'var(--coin)' }}>승격</span>}
+                </td>
                 <td style={{ ...BS_td, textAlign: 'left', fontWeight: r.me ? 800 : 600, maxWidth: 0, width: '40%' }}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                     <span style={{ width: 10, height: 10, borderRadius: '50%', background: r.color, flexShrink: 0, boxShadow: '0 0 0 1px var(--hairline)' }} />
@@ -190,7 +293,52 @@ function BS_Standings({ club, go }) {
           </tbody>
         </table>
       </div>
-      <p style={BS_note}>승수가 같으면 득실, 그다음 득점 순서입니다. 시즌이 끝나면 순위에 따라 보너스 자금을 받아요.</p>
+      <p data-promote-note style={BS_note}>{top ? '가장 높은 리그입니다.' : `시즌을 ${BBClub.PROMOTE_RANK}위 이내로 마치면 ${BS_league(club.season.lg + 1)}로 승격합니다. 강등은 없어요.`} 승수가 같으면 득실, 그다음 득점 순서이고, 시즌이 끝나면 순위에 따라 보너스 자금을 받아요.</p>
+    </BS_Page>
+  );
+}
+
+function BS_Records({ club, go }) {
+  const row = { display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr) auto', alignItems: 'center', gap: 8, padding: '7px 12px', fontSize: 15, borderTop: '1px solid var(--hairline)', ...BS_tnum };
+  const mine = { background: 'color-mix(in srgb, var(--accent) 16%, transparent)', fontWeight: 800 };
+  return (
+    <BS_Page width={920}>
+      <BS_Header title="기록실" onBack={() => go('home')} right={<span style={BS_pill}>시즌 {club.season.number} · {BS_league(club.season.lg)}</span>} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(250px, 100%), 1fr))', gap: 12, alignItems: 'start' }}>
+        {BBClub.TITLES.map(code => {
+          const list = BBClub.leaders(club, code, 5);
+          return (
+            <div key={code} data-leaders={code} style={BS_card}>
+              <div style={{ ...BS_label, padding: '10px 12px 8px' }}>{BS_TITLE[code]}</div>
+              {list.map((r, i) => (
+                <div key={r.id} data-me={r.me || undefined} style={{ ...row, ...(r.me ? mine : null) }}>
+                  <span style={{ fontWeight: 800, textAlign: 'center', color: r.me ? 'var(--accent)' : 'var(--ink-mute)' }}>{i + 1}</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name} <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--ink-mute)' }}>{r.short}</span></span>
+                  <span style={{ fontWeight: 800 }}>{BS_titleValue({ code, value: r.value })}</span>
+                </div>
+              ))}
+              {!list.length && <p style={{ ...BS_note, padding: '8px 12px 12px', borderTop: '1px solid var(--hairline)' }}>아직 기록이 없어요.</p>}
+            </div>
+          );
+        })}
+      </div>
+      <p style={BS_note}>리그 일곱 팀 선수 모두의 이번 시즌 순위입니다. 타율과 평균자책점은 많이 나온 선수만 들어가요. 시즌이 끝날 때 1위인 내 선수는 타이틀 상금을 받습니다.</p>
+      <BS_Goals club={club} />
+      <div data-history style={BS_card}>
+        <div style={{ ...BS_label, padding: '10px 12px 8px' }}>역대 시즌</div>
+        {club.history.slice().reverse().map(h => (
+          <div key={h.n} data-season={h.n} style={{ padding: '8px 12px', borderTop: '1px solid var(--hairline)', fontSize: 15, ...BS_tnum }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', alignItems: 'baseline' }}>
+              <strong>시즌 {h.n}</strong>
+              <span style={{ color: 'var(--ink-soft)' }}>{BS_league(h.lg)}</span>
+              <strong style={{ color: h.rank <= BBClub.PROMOTE_RANK ? 'var(--coin)' : 'var(--ink)' }}>{h.rank}위</strong>
+              <span style={{ color: 'var(--ink-soft)' }}>{h.w}승 {h.d}무 {h.l}패</span>
+            </div>
+            {h.titles.length > 0 && <div data-titles style={{ fontSize: 13, color: 'var(--coin)', marginTop: 2, wordBreak: 'keep-all' }}>{h.titles.map(t => `${BS_TITLE[t.code]} ${t.name} ${BS_titleValue(t)}`).join(' · ')}</div>}
+          </div>
+        ))}
+        {!club.history.length && <p style={{ ...BS_note, padding: '8px 12px 12px', borderTop: '1px solid var(--hairline)' }}>아직 끝난 시즌이 없어요.</p>}
+      </div>
     </BS_Page>
   );
 }
@@ -292,10 +440,22 @@ function BS_Result({ club, result, store, offline, onHome, onNextSeason }) {
           <span>받은 자금</span>
           <span style={{ color: 'var(--good)' }}>+{BS_num(out.reward.total)}</span>
         </div>
+        {(out.goals || []).map(g => (
+          <div key={g.code} data-line="goal" data-goal={g.code} style={{ ...line, fontWeight: 700 }}>
+            <span>목표 달성 · {BS_goalText(g)}</span>
+            <span style={{ color: 'var(--good)' }}>+{BS_num(g.prize)}</span>
+          </div>
+        ))}
         {end && (
           <div data-line="bonus" style={{ ...line, fontWeight: 700 }}>
             <span>시즌 {end.rank}위 보너스</span>
             <span style={{ color: 'var(--good)' }}>+{BS_num(end.bonus)}</span>
+          </div>
+        )}
+        {end && end.prize > 0 && (
+          <div data-line="titles" style={{ ...line, fontWeight: 700 }}>
+            <span>개인 타이틀 ×{end.titles.filter(t => t.me).length}</span>
+            <span style={{ color: 'var(--good)' }}>+{BS_num(end.prize)}</span>
           </div>
         )}
         <div data-funds-change style={{ ...line, color: 'var(--ink-mute)', fontSize: 14 }}>
@@ -313,7 +473,21 @@ function BS_Result({ club, result, store, offline, onHome, onNextSeason }) {
       {end && (
         <div data-season-end style={{ ...BS_card, padding: 16, display: 'flex', flexDirection: 'column', gap: 10, borderTop: '3px solid var(--coin)' }}>
           <div style={{ fontSize: 18, fontWeight: 800 }}>시즌 {club.season.number} 종료 · 최종 <span data-final-rank={end.rank} style={{ color: 'var(--coin)' }}>{end.rank}위</span></div>
-          <p style={BS_note}>순위 보너스로 자금 {BS_num(end.bonus)}을 받았습니다. 다음 시즌에는 상대 팀이 한 단계 강해져요.</p>
+          <p data-promoted={end.promoted} style={{ ...BS_note, color: end.promoted ? 'var(--coin)' : 'var(--ink-mute)', fontWeight: end.promoted ? 800 : 400, fontSize: end.promoted ? 16 : 14 }}>
+            {end.promoted ? `${BS_league(club.season.lg + 1)}로 승격했습니다!` : BS_topLeague(club) ? '다음 시즌도 가장 높은 리그에서 뜁니다.' : `${BBClub.PROMOTE_RANK}위 안에 들지 못해 다음 시즌도 ${BS_league(club.season.lg)}에서 뜁니다.`}
+          </p>
+          {end.titles.length > 0 && (
+            <div data-titles>
+              <div style={BS_label}>개인 타이틀{end.prize > 0 ? ` · 내 선수 상금 ${BS_num(end.prize)}` : ''}</div>
+              {end.titles.map(t => (
+                <div key={t.code} data-title={t.code} data-me={t.me || undefined} style={{ ...line, padding: '5px 8px', margin: '2px -8px 0', borderRadius: 8, fontWeight: t.me ? 800 : 400, background: t.me ? 'color-mix(in srgb, var(--coin) 18%, transparent)' : 'transparent' }}>
+                  <span style={{ color: 'var(--ink-mute)', flexShrink: 0, width: 76 }}>{BS_TITLE[t.code]}</span>
+                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name} <span style={{ fontSize: 12, color: 'var(--ink-mute)' }}>{t.short}</span></span>
+                  <span>{BS_titleValue(t)}</span>
+                </div>
+              ))}
+            </div>
+          )}
           <BS_Button data-action="next-season" onClick={onNextSeason}>다음 시즌</BS_Button>
         </div>
       )}
