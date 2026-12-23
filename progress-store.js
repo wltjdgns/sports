@@ -1,4 +1,5 @@
-// The club save of whoever is playing: Google users in Firestore users/{uid}.baseball (that field only, merged),
+// The club save of whoever is playing: Google users in Firestore users/{uid}.baseball (that field only, merged; kept as
+// JSON text, because the season's results are arrays inside arrays and Firestore refuses those),
 // everyone else (signed out or guest) in localStorage 'baseball-club'.
 const PST_KEY = 'baseball-club';
 const PST_TIMEOUT_MS = 10000;
@@ -19,7 +20,8 @@ const ProgressStore = (() => {
     try {
       const remote = await timed(db.runTransaction(async tx => {
         const snap = await tx.get(ref(uid));
-        return SportsProgress.normalize(((snap.exists && snap.data()) || {}).baseball);
+        const raw = ((snap.exists && snap.data()) || {}).baseball;
+        return SportsProgress.normalize(typeof raw === 'string' ? JSON.parse(raw) : raw);
       }));
       if (my !== gen) return;
       // A first sign-in keeps the club made on this device before.
@@ -53,7 +55,7 @@ const ProgressStore = (() => {
       for (const [id, p] of [...pending]) {
         pending.delete(id);
         try {
-          await timed(db.runTransaction(async tx => { tx.set(ref(id), { baseball: p.value }, { merge: true }); }));
+          await timed(db.runTransaction(async tx => { tx.set(ref(id), { baseball: JSON.stringify(p.value) }, { merge: true }); }));
           if (p.my === gen && state.saveFailed) { state.saveFailed = false; emit(); }
         } catch (e) {
           console.error('구단 저장 실패:', e);
