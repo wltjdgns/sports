@@ -1,7 +1,7 @@
 // Canvas drawing for the match. One park geometry (metres, engine coordinates) is painted through two cameras:
 // behind the catcher for pitching and batting, high behind home for a ball in play. The scenery is static, so it
 // is painted once per size into an offscreen canvas; only players, ball and markers are drawn every frame.
-const BD_PITCH_COL = { fast: '#ffffff', slider: '#ffd66b', curve: '#8fd3ff', change: '#b6f09c', cutter: '#ffb38a', sinker: '#c9a8ff', fork: '#ff8ad0', sweeper: '#7ef0ff' };
+const BD_PITCH_COL = { fast: '#ffffff', slider: '#ffd66b', curve: '#8fd3ff', change: '#b6f09c', cutter: '#ffb38a', sinker: '#c9a8ff', fork: '#ff8ad0', sweeper: '#7ef0ff', knuckle: '#d8dee6' };
 const BD_SKIN = '#d8a47c';
 const BD_SWING_MS = 170;
 // The picture runs the pitch this far past the plate by the moment of contact, so the ball is met when it looks like it has arrived.

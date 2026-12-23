@@ -54,7 +54,7 @@
 //     press    batting, phase 'flight': swing (one per pitch).
 //              pitching, phase 'pitch': first press locks type and target and starts the gauge,
 //              second press stops the gauge and throws.
-//     pitch    'fast' | 'slider' | 'curve' | 'change', pitching in the 'choose' stage (must be in the pitcher's list)
+//     pitch    a pitch type (a key of PITCHES), pitching in the 'choose' stage (must be in the pitcher's list)
 //     relief   true: bring in the next unused reliever (pitching, before the windup)
 //     throw    1 | 2 | 3 | 4 (home): fielding, the fielder holding the ball throws to that base
 //     run      'go' | 'back': baserunning, every runner advances one base / returns to the previous one
@@ -121,6 +121,8 @@
     sinker: { v: 0.94, bx: -0.2, bz: -0.16, dec: 4 },
     fork: { v: 0.87, bx: -0.02, bz: -0.36, dec: 8 },
     sweeper: { v: 0.84, bx: 0.4, bz: -0.06, dec: 7 },
+    // no spin: slow, the break is drawn fresh on every throw and the ball flutters on the way (see release)
+    knuckle: { v: 0.7, bx: 0, bz: -0.14, dec: 10 },
   };
   const DRAG = 0.0035, BOUNCE = 0.42, SKID = 0.86, ROLL_DEC = 5.5, CATCH_H = 2.7;
   // FLIGHT_SLOW stretches the pitch's time in the air so it can be read; BRK_VIS makes the bend show (the path bows by brk * BRK_VIS * 0.385)
@@ -332,7 +334,7 @@
   }
   function release(s) {
     const sel = s.sel, P = pitcherOf(s), k = breakOf(P, sel.type), f = fatigue(s), hand = P.throws === 'L' ? -1 : 1;
-    const sigma = (0.78 - stat(P, 'control') * 0.004) * (1 + 0.7 * f) * (0.35 + 1.3 * sel.err);
+    const kn = sel.type === 'knuckle', sigma = (0.78 - stat(P, 'control') * 0.004) * (1 + 0.7 * f) * (0.35 + 1.3 * sel.err) * (kn ? 1.35 : 1);
     const px = sel.x + sigma * gauss(s), py = sel.y + sigma * gauss(s);
     // 154 km/h at 100, then steeper: a 150 arm throws a 180 km/h fastball
     const ve = stat(P, 'velo'), kmh = Math.round((ve <= 100 ? 118 + ve * 0.36 : 154 + (ve - 100) * 0.52) * k.v * (1 - 0.06 * f));
@@ -341,6 +343,10 @@
     // where the hand lets go, by throwing form (over, side, under, high kick) and the pitcher's height: [off to the side, in front of the rubber, up]
     const rel = (RELEASE[P.pitchForm] || RELEASE[0]).map(v => (v * clamp(+P.height || 180, 160, 205)) / 180);
     s.pitch = { type: sel.type, kmh, t0: s.tick, t1, from: { x: -rel[0] * hand, y: RUBBER - rel[1], z: rel[2] }, to: { x: px * s.zone.halfW, z: s.zone.midZ + py * s.zone.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, dec: k.dec, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };
+    if (kn) {
+      s.pitch.brk = { x: 0.26 * move * gauss(s), z: (k.bz + 0.16 * gauss(s)) * move };
+      s.pitch.wob = { n: 4 + 3 * rnd(s), ph: 6.283 * rnd(s), x: 0.085, z: 0.055 };
+    }
     pitLine(s).np++;
     s.phase = 'flight';
     s.ball.mode = 'pitch';
@@ -351,8 +357,8 @@
   }
   // The ball heads for where it would go without spin and bends in late.
   function pitchAt(p, u) {
-    const k = BRK_VIS * (u * u * u - u);
-    return { x: p.from.x + (p.to.x - p.from.x) * u + p.brk.x * k, y: p.from.y * (1 - u), z: p.from.z + (p.to.z - p.from.z) * u + p.brk.z * k };
+    const k = BRK_VIS * (u * u * u - u), w = p.wob, e = w ? Math.sin(Math.PI * u) : 0, a = w ? w.n * Math.PI * u + w.ph : 0;
+    return { x: p.from.x + (p.to.x - p.from.x) * u + p.brk.x * k + (w ? w.x * e * Math.sin(a) : 0), y: p.from.y * (1 - u), z: p.from.z + (p.to.z - p.from.z) * u + p.brk.z * k + (w ? w.z * e * Math.cos(a * 1.3) : 0) };
   }
 
   // ---- PvP commands ----
@@ -416,8 +422,8 @@
   // Lower arms throw a little slower and are a little harder to time (v, dec).
   const FORM_PITCH = [
     null,
-    { v: 0.97, dec: 1, fast: [-0.16, -0.02], slider: [0.36, -0.02], curve: [0.34, -0.16], change: [-0.24, -0.18], cutter: [0.16, 0], sinker: [-0.3, -0.2], fork: [-0.08, -0.28], sweeper: [0.48, 0.02] },
-    { v: 0.92, dec: 2, fast: [-0.14, 0.12], slider: [0.3, 0.08], curve: [0.36, 0.06], change: [-0.22, -0.22], cutter: [0.14, 0.06], sinker: [-0.26, -0.26], fork: [-0.06, -0.24], sweeper: [0.46, 0.1] },
+    { v: 0.97, dec: 1, fast: [-0.16, -0.02], slider: [0.36, -0.02], curve: [0.34, -0.16], change: [-0.24, -0.18], cutter: [0.16, 0], sinker: [-0.3, -0.2], fork: [-0.08, -0.28], sweeper: [0.48, 0.02], knuckle: [0, -0.12] },
+    { v: 0.92, dec: 2, fast: [-0.14, 0.12], slider: [0.3, 0.08], curve: [0.36, 0.06], change: [-0.22, -0.22], cutter: [0.14, 0.06], sinker: [-0.26, -0.26], fork: [-0.06, -0.24], sweeper: [0.46, 0.1], knuckle: [0, -0.1] },
     null,
   ];
   // The pitch as this pitcher throws it: { v, bx, bz, dec }

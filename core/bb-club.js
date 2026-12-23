@@ -5,7 +5,7 @@
   const PITCH_STATS = ['velo', 'control', 'stuff', 'stamina'];
   const PITCH_TYPES = ['fast', 'slider', 'curve', 'change'];
   // Learned with funds only; new players never start with these.
-  const EXTRA_PITCHES = ['cutter', 'sinker', 'fork', 'sweeper'], ALL_PITCHES = PITCH_TYPES.concat(EXTRA_PITCHES);
+  const EXTRA_PITCHES = ['cutter', 'sinker', 'fork', 'sweeper', 'knuckle'], ALL_PITCHES = PITCH_TYPES.concat(EXTRA_PITCHES);
   const INNINGS = [3, 6, 9];
   const MAX_FUNDS = 9999999, MAX_STAT = 150;
   const COIN_VALUE = 50;
@@ -253,7 +253,7 @@
   }
 
   const learnablePitches = (player) => (isObj(player) && player.pos === 'P' ? ALL_PITCHES.filter((t) => !player.pitches.includes(t)) : []);
-  // 2000 for the third pitch, 4500 for the fourth, up to 24500 for the eighth.
+  // 2000 for the third pitch, 4500 for the fourth, up to 32000 for the ninth.
   const pitchCost = (player) => (learnablePitches(player).length ? 500 * player.pitches.length * player.pitches.length : null);
   function learnPitch(club, playerId, type) {
     const p = findPlayer(club, playerId), cost = p && pitchCost(p);

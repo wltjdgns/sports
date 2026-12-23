@@ -3,7 +3,7 @@ const BS_COLORS = ['#1f6feb', '#c0392b', '#1e8449', '#d68910', '#6c3483', '#0e7c
 const BS_COLORS2 = ['#ffffff', '#f7dc6f', '#111a24'];
 const BS_POS = { C: '포수', '1B': '1루수', '2B': '2루수', '3B': '3루수', SS: '유격수', LF: '좌익수', CF: '중견수', RF: '우익수', DH: '지명타자', P: '투수' };
 const BS_STAT = { contact: '컨택', power: '파워', eye: '선구안', speed: '주루', field: '수비', arm: '어깨', velo: '구속', control: '제구', stuff: '구위', stamina: '체력' };
-const BS_PITCH = { fast: '직구', slider: '슬라이더', curve: '커브', change: '체인지업', cutter: '커터', sinker: '싱커', fork: '포크볼', sweeper: '스위퍼' };
+const BS_PITCH = { fast: '직구', slider: '슬라이더', curve: '커브', change: '체인지업', cutter: '커터', sinker: '싱커', fork: '포크볼', sweeper: '스위퍼', knuckle: '너클볼' };
 const BS_HAND = { R: '우', L: '좌' };
 
 const BS_num = v => (Number.isFinite(v) ? v.toLocaleString('ko-KR') : '-');

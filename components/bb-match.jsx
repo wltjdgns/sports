@@ -1,7 +1,7 @@
 // Match screen: steps the engine from a requestAnimationFrame loop, draws through bb-draw.js and lays the
 // scoreboard, the controls for whatever the user is doing right now, the menu and the final box score on top.
 const BM_KEYMAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
-const BM_PITCH = { fast: '직구', slider: '슬라이더', curve: '커브', change: '체인지업', cutter: '커터', sinker: '싱커', fork: '포크볼', sweeper: '스위퍼' };
+const BM_PITCH = { fast: '직구', slider: '슬라이더', curve: '커브', change: '체인지업', cutter: '커터', sinker: '싱커', fork: '포크볼', sweeper: '스위퍼', knuckle: '너클볼' };
 const BM_KEYTEXT = { clutch: '마지막 공격, 동점·역전 기회', jam: '경기 후반 실점 위기', loaded: '만루', risp: '득점권 찬스' };
 const BM_FAST_TICKS = 16;
 const BM_TOAST_MS = 1000;
@@ -75,7 +75,7 @@ function BM_pvpStep(G, dt, now) {
       if (P.prev) {
         // I have already watched this pitch on my copy: bring the real game up to the same moment
         if (P.evAt != null) G.evId = P.evAt;
-        const keep = G.model.swingAt, target = P.prev.tick;
+        const keep = P.swung ? G.model.swingAt : null, target = P.prev.tick;
         P.prev = null; P.swung = false;
         while (real.tick < target && !real.wait && real.phase !== 'final') { R.step(real, null, R.DT_MS); G.s = BM_pvpView(G, real); BM_events(G, now); }
         if (keep != null) G.model.swingAt = keep;
@@ -120,10 +120,16 @@ function BM_pvpStep(G, dt, now) {
     }
     R.step(C, null, dt);
     if (!P.sent && C.phase !== 'flight') { P.sent = true; send({ kind: 'bat', data: null }); }
-  } else if (real.wait && !mine && !P.pending && now - P.waitAt > 45000) {
-    // the other player has gone quiet: put the default in for them (a fastball down the middle / no swing)
-    send({ kind: real.wait, data: null });
+  } else if (real.wait === 'bat') {
+    // the other player is at bat: watch the pitch come in on a copy at the same moment they do, and hold it just short of
+    // the plate until their answer arrives (a swing or a take), so the field side never sits on a frozen ball
+    if (!P.prev) { P.prev = R.restore(R.snapshot(real)); R.batCommand(P.prev, null); P.evAt = null; P.swung = false; P.hold = 0; }
+    const C = P.prev;
+    for (P.hold += dt; P.hold >= R.DT_MS && C.phase === 'flight' && C.tick < C.pitch.t1 - 1; P.hold -= R.DT_MS) R.step(C, null, R.DT_MS);
+    if (C.tick >= C.pitch.t1 - 1) P.hold = 0;
   }
+  // the other player has gone quiet: put the default in for them (a fastball down the middle / no swing)
+  if (real.wait && !mine && !P.pending && now - P.waitAt > 45000) send({ kind: real.wait, data: null });
   G.cmd = {};
   G.s = BM_pvpView(G, P.prev || real);
   if (!(P.prev && P.swung)) BM_events(G, now);
@@ -133,7 +139,7 @@ function BM_newGame(p) {
   if (p.control === 'pvp') {
     const s = BBRules.create({ home: p.home, away: p.away, innings: p.innings, userSide: p.userSide, seed: p.seed, mode: 'pvp' });
     const G = { s, mode: 'direct', taken: false, fastPref: false, skip: false, keys: {}, stick: { dx: 0, dy: 0 }, aim: null, cmd: {}, evId: 0, msg: '', msgTick: -1, toast: null, pitchInfo: '', keyCard: null, lastRole: 'watch', hrTick: -1, model: BD_model() };
-    G.pvp = { net: p.net, side: p.userSide === 'away' ? 'away' : 'home', real: s, log: [], applied: 0, sent: false, pending: null, bunt: false, wantSub: null, pv: null, prev: null, swung: false, evAt: null, lastWait: null, waitAt: 0, broken: false };
+    G.pvp = { net: p.net, side: p.userSide === 'away' ? 'away' : 'home', real: s, log: [], applied: 0, sent: false, pending: null, hold: 0, bunt: false, wantSub: null, pv: null, prev: null, swung: false, evAt: null, lastWait: null, waitAt: 0, broken: false };
     p.net.onCommand((n, c) => { G.pvp.log[n] = c; });
     G.s = BM_pvpView(G, s);
     return G;
@@ -546,7 +552,7 @@ function BBMatch(props) {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.code === 'Escape') { if (G.s.phase !== 'final') setMenu(v => !v); return; }
       if (menuRef.current || G.keyCard || G.s.phase === 'final' || (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
-      const dir = BM_KEYMAP[e.code], s = G.s, role = G.lastRole, digit = /^(Digit|Numpad)[1-8]$/.test(e.code) ? +e.code.slice(-1) : 0;
+      const dir = BM_KEYMAP[e.code], s = G.s, role = G.lastRole, digit = /^(Digit|Numpad)[1-9]$/.test(e.code) ? +e.code.slice(-1) : 0;
       if (dir) G.keys[dir] = true;
       else if (e.code === 'Space') { if (!e.repeat) G.cmd.press = true; }
       else if (digit && role === 'pitch') { const P = s.teams[s.fldSide].pitchers[s.mound[s.fldSide]]; if (P.pitches[digit - 1]) G.cmd.pitch = P.pitches[digit - 1]; }
