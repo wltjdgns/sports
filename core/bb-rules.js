@@ -335,7 +335,9 @@
     const ve = stat(P, 'velo'), kmh = Math.round((ve <= 100 ? 118 + ve * 0.36 : 154 + (ve - 100) * 0.52) * k.v * (1 - 0.06 * f));
     const move = 0.6 + stat(P, 'stuff') * 0.008;
     const t1 = s.tick + Math.max(15, Math.round(((RUBBER - 1.6) / ((kmh / 3.6) * 0.94) / DT) * FLIGHT_SLOW));
-    s.pitch = { type: sel.type, kmh, t0: s.tick, t1, from: { x: -0.5 * hand, y: RUBBER - 1.6, z: 1.8 }, to: { x: px * ZONE.halfW, z: ZONE.midZ + py * ZONE.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };
+    // where the hand lets go, by throwing form (over, side, under, high kick) and the pitcher's height: [off to the side, in front of the rubber, up]
+    const rel = RELEASE[P.pitchForm] ? RELEASE[P.pitchForm].map(v => (v * clamp(+P.height || 180, 160, 205)) / 180) : RELEASE[0];
+    s.pitch = { type: sel.type, kmh, t0: s.tick, t1, from: { x: -rel[0] * hand, y: RUBBER - rel[1], z: rel[2] }, to: { x: px * ZONE.halfW, z: ZONE.midZ + py * ZONE.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };
     pitLine(s).np++;
     s.phase = 'flight';
     s.ball.mode = 'pitch';
@@ -403,6 +405,8 @@
     sel.gauge = ph < 1 ? ph : 2 - ph;
     if (c.press) { sel.err = Math.min(1, Math.abs(sel.gauge - SWEET) * 2); windup(s); }
   }
+
+  const RELEASE = [[0.46, 1.56, 1.73], [0.86, 1.46, 0.93], [0.19, 1.69, 0.65], [0.46, 1.56, 1.73]];
 
   // ---- batting ----
   // how hard a pitcher is to time: movement and speed together
