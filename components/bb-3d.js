@@ -267,8 +267,8 @@ function mkFigure() {
   const glove = mesh(J.handL, G.glove, M.glove, 0, -0.04, 0.02);
   glove.scale.set(1, 1.2, 0.6);
   const bat = joint(J.handR, 'bat', 0, 0, 0);
-  mesh(bat, G.bat, M.bat, 0, 0.36, 0);
-  mesh(bat, G.knob, M.bat, 0, -0.07, 0);
+  mesh(bat, G.bat, M.bat, 0, 0.27, 0);
+  mesh(bat, G.knob, M.bat, 0, -0.16, 0);
   return { root, J, tagged, num, glove, bat, helmet, look: null, numKey: null, last: null, yaw: 0 };
 }
 function dress(f, team, pants, number) {
@@ -317,7 +317,7 @@ function runPose(t) {
   const a = t * Math.PI * 2, s = Math.sin(a);
   return pose({ sp: [14, 0, 0], hd: [-10, 0, 0], sL: [42 * s, 0, 6], eL: [-86, 0, 0], sR: [-42 * s, 0, -6], eR: [-86, 0, 0], hL: [-12 - 42 * s, 0, 2], kL: 12 + 66 * Math.max(0, Math.cos(a)), hR: [-12 + 42 * s, 0, -2], kR: 12 + 66 * Math.max(0, -Math.cos(a)) });
 }
-const VT = new THREE.Vector3();
+const VT = new THREE.Vector3(), VU = new THREE.Vector3();
 // Puts a figure at engine (x, y), turned to face (dx, dy), in the given pose. o: { left, scale, bat, glove }
 function place(f, x, y, dx, dy, p, o) {
   const J = f.J, r = (j, a) => j.rotation.set(a[0] * D, a[1] * D, a[2] * D), left = !!o.left, k = o.scale || 1;
@@ -336,6 +336,13 @@ function place(f, x, y, dx, dy, p, o) {
   f.root.updateMatrixWorld(true);
   const low = Math.min(J.footL.getWorldPosition(VT).y, J.footR.getWorldPosition(VT).y);
   J.hips.position.y = 0.93 - (low - 0.045 * k) / k;
+  if (!o.bat) return;
+  // the lower hand takes the handle just under the upper one: turn the shoulder and bend the elbow until it reaches
+  f.root.updateMatrixWorld(true);
+  const d = J.sp.worldToLocal(J.bat.localToWorld(VT.set(0, -0.1, 0))).sub(J.sL.position), A = 0.29, B = 0.28, len = clamp(d.length(), 0.08, A + B - 0.005);
+  const bend = Math.PI - Math.acos(clamp((A * A + B * B - len * len) / (2 * A * B), -1, 1));
+  J.eL.rotation.set(-bend, 0, 0);
+  J.sL.quaternion.setFromUnitVectors(VU.set(0, -A - B * Math.cos(bend), B * Math.sin(bend)).normalize(), d.normalize());
 }
 
 // ---- the scene ----
