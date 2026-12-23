@@ -101,12 +101,27 @@ function CoinPill() {
 const coinStatus = p => p.then(value => ({ value, ok: !Coins.lastError() }));
 
 function BS_Badge({ team, size = 40 }) {
+  const icon = typeof BS_ICONS !== 'undefined' && BS_ICONS[team.icon];
   return (
     <span aria-hidden="true" style={{
       width: size, height: size, flexShrink: 0, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
       background: team.color, color: team.color2 || '#fff', boxShadow: `inset 0 0 0 2px ${team.color2 || '#fff'}`, border: `2px solid ${team.color}`,
       fontSize: Math.round(size * 0.34), fontWeight: 800, letterSpacing: '-0.04em', boxSizing: 'border-box', overflow: 'hidden', whiteSpace: 'nowrap',
-    }}>{team.short}</span>
+    }}>{icon ? <svg viewBox="0 0 64 64" width={Math.round(size * 0.74)} height={Math.round(size * 0.74)} dangerouslySetInnerHTML={{ __html: icon[1] }} /> : team.short}</span>
+  );
+}
+
+// Logo choice: letters, or one of the icons.
+function BS_IconPicker({ team, value, onChange }) {
+  const cell = on => ({ minHeight: 56, borderRadius: 10, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--paper)', border: `2px solid ${on ? 'var(--accent)' : 'var(--hairline)'}`, padding: 4, touchAction: 'manipulation' });
+  return (
+    <div role="radiogroup" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(56px, 1fr))', gap: 6 }}>
+      {[['', ['글자']], ...Object.entries(BS_ICONS)].map(([k, v]) => (
+        <button key={k} role="radio" aria-checked={k === (value || '')} aria-label={v[0]} title={v[0]} data-option={'icon:' + k} onClick={() => onChange(k)} style={cell(k === (value || ''))}>
+          <BS_Badge team={{ ...team, icon: k }} size={42} />
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -304,10 +319,11 @@ function BS_Loading() {
 function BS_Create({ account, onCreate, onCancel }) {
   const [name, setName] = React.useState('');
   const [color, setColor] = React.useState(BS_COLORS[0]);
+  const [icon, setIcon] = React.useState('');
   const [seed, setSeed] = React.useState(null);
   const [error, setError] = React.useState('');
   const roll = () => setSeed(Math.floor(Math.random() * 4294967296));
-  const preview = React.useMemo(() => (seed === null ? null : BBClub.newClub(seed, { name, color })), [seed]);
+  const preview = React.useMemo(() => (seed === null ? null : BBClub.newClub(seed, { name, color, icon })), [seed]);
 
   const next = () => {
     const n = Array.from(name.trim()).length;
@@ -343,6 +359,8 @@ function BS_Create({ account, onCreate, onCancel }) {
           onChange={e => { setName(e.target.value); setError(''); }} onKeyDown={e => { if (e.key === 'Enter') next(); }} style={BS_input} />
         <span style={BS_label}>유니폼 색</span>
         <BS_Swatches colors={BS_COLORS} value={color} onChange={setColor} name="main" />
+        <span style={BS_label}>구단 로고</span>
+        <BS_IconPicker team={{ color, color2: '#ffffff', short: (name || '구단').slice(0, 2) }} value={icon} onChange={setIcon} />
         {error && <p data-error style={{ ...BS_note, color: 'var(--danger)' }}>{error}</p>}
         <BS_Button data-action="next" onClick={next}>선수단 뽑기</BS_Button>
         {onCancel && <BS_Button variant="ghost" onClick={onCancel}>취소</BS_Button>}

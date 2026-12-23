@@ -125,12 +125,20 @@
     return { lineup, pitchers };
   }
 
+  // Logo: one of these icons, or '' for the short name in letters.
+  const ICONS = ['dolphin', 'lion', 'tiger', 'dragon', 'mecha', 'mushroom', 'dino', 'bear', 'eagle', 'shark', 'wolf', 'rocket'];
+  function setIcon(club, icon) {
+    if (icon !== '' && !ICONS.includes(icon)) return false;
+    club.icon = icon;
+    return true;
+  }
+
   function buildAi(seed, tier, id, place, nick) {
     const rnd = prng(seed);
     const [color, color2] = pick(rnd, AI_COLORS);
     // Base is capped so the +-8 roll still fits under 99.
     const base = Math.min(38 + 2 * int(tier, 0, 99, 0), 91);
-    return { id, name: place + ' ' + nick, short: shortOf(place), color, color2, ...makePlayers(rnd, id, base) };
+    return { id, name: place + ' ' + nick, short: shortOf(place), color, color2, icon: ICONS[mix(seed, 'icon') % ICONS.length], ...makePlayers(rnd, id, base) };
   }
   function aiTeam(seed, tier) {
     const rnd = prng(mix(seed, 'name'));
@@ -182,7 +190,7 @@
     const name = text(o.name, 10) || DEFAULT_NAME;
     return {
       id: 'me', seed: s, name, short: shortOf(name),
-      color: isColor(o.color) ? o.color : DEFAULT_COLORS[0], color2: DEFAULT_COLORS[1],
+      color: isColor(o.color) ? o.color : DEFAULT_COLORS[0], color2: DEFAULT_COLORS[1], icon: ICONS.includes(o.icon) ? o.icon : '',
       ...makePlayers(prng(mix(s, 'club')), 'me', 40),
       funds: START_FUNDS,
       settings: { innings: 6, assist: { field: true, run: true } },
@@ -394,7 +402,7 @@
   function serialize(club) {
     const s = club.season;
     return {
-      v: VERSION, seed: club.seed, name: club.name, color: club.color, color2: club.color2,
+      v: VERSION, seed: club.seed, name: club.name, color: club.color, color2: club.color2, icon: club.icon || '',
       lineup: club.lineup.map(copyPlayer), pitchers: club.pitchers.map(copyPlayer), funds: club.funds,
       settings: { innings: club.settings.innings, assist: { ...club.settings.assist } },
       season: { number: s.number, tier: s.tier, day: s.day, scores: s.days.slice(0, s.day).map((d) => d.games.map((g) => [g.score.home, g.score.away])) },
@@ -452,7 +460,7 @@
     }
     return {
       id: 'me', seed, name, short: shortOf(name),
-      color: isColor(obj.color) ? obj.color : DEFAULT_COLORS[0], color2: isColor(obj.color2) ? obj.color2 : DEFAULT_COLORS[1],
+      color: isColor(obj.color) ? obj.color : DEFAULT_COLORS[0], color2: isColor(obj.color2) ? obj.color2 : DEFAULT_COLORS[1], icon: ICONS.includes(obj.icon) ? obj.icon : '',
       lineup, pitchers, funds: int(obj.funds, 0, MAX_FUNDS, 0),
       settings: { innings: INNINGS.includes(st.innings) ? st.innings : 6, assist: { field: assist.field !== false, run: assist.run !== false } },
       season,
@@ -462,7 +470,7 @@
   const api = {
     MAX_STAT, VERSION, POSITIONS, BAT_STATS, PITCH_STATS, PITCH_TYPES, SURNAMES, GIVEN, GAME_DAYS, COIN_VALUE, RANK_BONUS, REWARD,
     newClub, aiTeam, isBlockedName, findPlayer, upgradableStats, upgradeCost, upgrade, EXTRA_PITCHES, ALL_PITCHES, learnablePitches, pitchCost, learnPitch, cheat,
-    rename, setNumber, setBats, setLook, MIN_HEIGHT, MAX_HEIGHT, setClubName, setColors, swapLineup, setStarter, setSettings,
+    rename, setNumber, setBats, setLook, MIN_HEIGHT, MAX_HEIGHT, setClubName, setColors, setIcon, ICONS, swapLineup, setStarter, setSettings,
     addCoins, reward, nextGame, playDay, standings, seasonResult, startNextSeason, serialize, deserialize,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

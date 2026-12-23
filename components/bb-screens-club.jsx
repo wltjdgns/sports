@@ -392,6 +392,8 @@ function BS_Settings({ club, act, go, onReset }) {
         <BS_Swatches name="main" colors={BS_COLORS} value={club.color} onChange={v => act(c => BBClub.setColors(c, v, c.color2))} />
         <span style={BS_label}>글자 색</span>
         <BS_Swatches name="second" colors={BS_COLORS2} value={club.color2} onChange={v => act(c => BBClub.setColors(c, c.color, v))} />
+        <span style={BS_label}>구단 로고</span>
+        <BS_IconPicker team={club} value={club.icon} onChange={v => act(c => BBClub.setIcon(c, v))} />
       </div>
 
       <div style={box}>
