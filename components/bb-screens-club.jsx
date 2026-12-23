@@ -72,6 +72,7 @@ function BS_Player({ club, player, act, onBack }) {
   return (
     <BS_Page>
       <BS_Header title="선수 카드" onBack={onBack} right={<BS_Funds value={club.funds} />} />
+      <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--hairline)' }}><BS_Shot kind="player" team={club} number={player.number} pitcher={pitcher} left={(pitcher ? player.throws : player.bats) === 'L'} w={560} h={230} style={{ aspectRatio: '560 / 230' }} /></div>
       <div style={{ ...BS_card, padding: 16, display: 'flex', alignItems: 'center', gap: 14, borderTop: `3px solid ${club.color}` }}>
         <span style={{
           width: 60, height: 60, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',

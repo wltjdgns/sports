@@ -401,6 +401,12 @@ function BS_StartSheet({ club, onStart, onClose }) {
   );
 }
 
+// A still from the 3D ground; nothing is shown where WebGL is not available.
+function BS_Shot({ kind, team, number, pitcher, left, w, h, style }) {
+  const src = React.useMemo(() => { try { return window.BD3 ? BD3.shot(kind, { team: { color: team.color, color2: team.color2 }, number, pitcher, left }, w, h) : null; } catch (e) { return null; } }, [kind, team.color, team.color2, number, pitcher, left, w, h]);
+  return src ? <img data-shot={kind} src={src} alt="" width={w} height={h} style={{ display: 'block', width: '100%', height: 'auto', objectFit: 'cover', ...style }} /> : null;
+}
+
 function BS_Versus({ away, home, score }) {
   const side = (t, where) => (
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, textAlign: 'center' }}>
@@ -428,6 +434,7 @@ function BS_Home({ club, account, go, onStart, onNextSeason }) {
   const menu = [['roster', '선수단', '능력치 올리기, 타순'], ['standings', '순위표', `지금 ${rank}위`], ['schedule', '일정', `${club.season.day} / ${BBClub.GAME_DAYS} 경기`], ['settings', '설정', '구단, 코인 교환']];
   return (
     <BS_Page width={920}>
+      <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--hairline)' }}><BS_Shot kind="park" team={club} w={920} h={300} style={{ aspectRatio: '920 / 300' }} /></div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <BS_Badge team={club} size={52} />
         <div style={{ flex: 1, minWidth: 0 }}>

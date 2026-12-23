@@ -30,6 +30,7 @@ function BD_toCam(c, x, y, z) {
   return [x * f, -dy * c.fz + dz * c.fy, dy * c.fy + dz * c.fz];
 }
 function BD_pt(c, x, y, z) {
+  if (c.pt) return c.pt(x, y, z);
   const p = BD_toCam(c, x, y, z), d = Math.max(c.near, p[2]);
   return [c.cx + (c.F * p[0]) / d, c.cy - (c.F * p[1]) / d, d];
 }
@@ -488,7 +489,7 @@ function BD_drawPitch(ctx, c, s, m, o) {
   for (const r of s.runners) if (!r.out && !r.scored && r.from > 0) far.push({ x: r.x, y: r.y, col: bt.color, cap: bt.color2, pants: BD_pants(s, s.batSide), run: r.p !== r.target ? (r.p * 9) % 1 : null });
   far.sort((a, b) => cz(b.x, b.y) - cz(a.x, a.y));
   const wind = sel && sel.stage === 'windup' ? BD_clamp((BD_frac(s) - sel.at) / 30, 0, 1) * 0.75 : s.phase === 'flight' && s.pitch ? 0.75 + 0.25 * BD_clamp((BD_frac(s) - s.pitch.t0) / 12, 0, 1) : 0;
-  for (const f of far) {
+  for (const f of c.gl ? [] : far) {
     const p = BD_pt(c, f.x, f.y, 0);
     if (cz(f.x, f.y) < 1 || p[0] < -60 || p[0] > c.cx * 2 + 60) continue;
     BD_figure(ctx, p[0], p[1], (tall * c.F) / p[2], { col: f.col || '#35517a', cap: f.cap, pants: f.pants, num: f.num, left: f.left, pose: f.crouch ? 'crouch' : f.pit ? 'pitch' : f.run != null ? 'run' : f.fld ? 'ready' : 'stand', t: f.pit ? wind : f.run });
@@ -536,7 +537,8 @@ function BD_drawPitch(ctx, c, s, m, o) {
     ctx.globalAlpha = 1;
   }
   const B = bt.lineup[s.batter], swing = s.bat && s.bat.bunt ? 0.5 : m.swingAt == null ? null : (now - m.swingAt) / BD_SWING_MS;
-  if (mound) {
+  if (c.gl) {
+  } else if (mound) {
     const bp = BD_pt(c, -0.98 * (B.bats === 'L' ? -1 : 1), 0, 0), pp = BD_pt(c, 0, R.RUBBER, 0), P = ft.pitchers[s.mound[s.fldSide]];
     BD_figure(ctx, bp[0], bp[1], (tall * c.F) / bp[2], { col: bt.color, cap: bt.color2, pants: BD_pants(s, s.batSide), num: B.number, pose: 'bat', t: swing == null ? 0 : swing, left: B.bats !== 'L' });
     BD_figure(ctx, pp[0], pp[1], (tall * c.F) / pp[2], { col: ft.color, cap: ft.color2, pants: BD_pants(s, s.fldSide), num: P.number, pose: 'pitch', t: wind, left: P.throws === 'L', back: true });
@@ -545,12 +547,14 @@ function BD_drawPitch(ctx, c, s, m, o) {
   if (s.pitch && s.ball.mode === 'pitch') {
     const p = s.pitch, u0 = (BD_frac(s) - p.t0) / (p.t1 - p.t0), u = Math.min(1.12, BD_PAST * u0), w = R.pitchAt(p, u);
     const q = BD_pt(c, w.x, w.y, w.z), g = BD_pt(c, w.x, w.y, 0), r = Math.max(2, (0.068 * c.F) / q[2]);
+    if (!c.gl) {
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath(); ctx.ellipse(g[0], g[1], r * 1.1, r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
     m.trail.push([q[0], q[1], r]);
     if (m.trail.length > 7) m.trail.shift();
     m.trail.forEach((t, i) => { ctx.fillStyle = 'rgba(255,255,255,' + (0.05 + 0.05 * i).toFixed(2) + ')'; ctx.beginPath(); ctx.arc(t[0], t[1], t[2] * 0.9, 0, Math.PI * 2); ctx.fill(); });
     BD_ball(ctx, q[0], q[1], r);
+    }
     // timing guide, fixed where the pitch will cross the plate: the gold ring closes on the white one as the ball arrives
     if (o.user && s.userBats && !s.bat.swung && u0 < 1.05) {
       const e = R.pitchAt(p, BD_PAST), q = BD_pt(c, e.x, e.y, e.z), R0 = ((0.068 * c.F) / q[2]) * 1.3, near = Math.abs(BD_frac(s) - p.t1) * 20 <= 45;
@@ -623,9 +627,9 @@ function BD_drawField(ctx, c, s, m, o) {
   }
   if (o.user && s.userFields && pl) {
     // where the ball can be met, and the fielder who is going for it
-    if (b.mode === 'hit') ground(pl.tx, pl.ty, 2.2, 'rgba(255,255,255,0.9)', 2, [4, 4]);
+    if (!c.gl && b.mode === 'hit') ground(pl.tx, pl.ty, 2.2, 'rgba(255,255,255,0.9)', 2, [4, 4]);
     const n = b.mode === 'held' ? b.holder : pl.sel;
-    if (n >= 0) ground(s.fielders[n].x, s.fielders[n].y, 1.9, '#ffd84d', 3);
+    if (!c.gl && n >= 0) ground(s.fielders[n].x, s.fielders[n].y, 1.9, '#ffd84d', 3);
     if (s.prompt) {
       ctx.font = '800 13px system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -650,8 +654,10 @@ function BD_drawField(ctx, c, s, m, o) {
   figs.sort((a, z) => z.y - a.y);
   for (const f of figs) {
     const p = BD_pt(c, f.x, f.y, 0);
-    BD_figure(ctx, p[0], p[1], hOf(p[2]), { col: f.col || '#35517a', cap: f.cap, pants: f.pants, num: f.num, label: f.label, pose: f.run != null ? 'run' : f.fld ? 'ready' : 'stand', t: f.run });
+    if (!c.gl) BD_figure(ctx, p[0], p[1], hOf(p[2]), { col: f.col || '#35517a', cap: f.cap, pants: f.pants, num: f.num, label: f.label, pose: f.run != null ? 'run' : f.fld ? 'ready' : 'stand', t: f.run });
+    else if (f.label != null) { const h = BD_pt(c, f.x, f.y, 6.2); BD_text(ctx, String(f.label), h[0], h[1], 13, '#ffffff', 4); }
   }
+  if (c.gl) return;
   // ball: carried a little past the last tick so 60 Hz frames stay smooth
   let x = b.x, y = b.y, z = b.z;
   if (b.mode === 'pitch' && s.pitch) { const w = R.pitchAt(s.pitch, Math.min(1, (BD_frac(s) - s.pitch.t0) / (s.pitch.t1 - s.pitch.t0))); x = w.x; y = w.y; z = w.z; }
@@ -670,19 +676,49 @@ function BD_drawField(ctx, c, s, m, o) {
 
 // o: { view: 'pitch' | 'field', top, bottom (pixels kept free of the action), now (ms), user (draw the user's aids) }
 function BD_draw(ctx, W, H, dpr, s, m, o) {
-  const pitch = o.view === 'pitch', mound = pitch && o.user && s.userFields, c = mound ? BD_moundCam(W, H, o.top, o.bottom) : pitch ? BD_pitchCam(W, H, o.top, o.bottom) : BD_fieldCam(W, H, o.top, o.bottom);
+  const pitch = o.view === 'pitch', mound = pitch && o.user && s.userFields, gl = o.host && window.BD3 ? BD3.render(o.host, W, H, dpr, s, m, o) : null;
+  const c = gl || (mound ? BD_moundCam(W, H, o.top, o.bottom) : pitch ? BD_pitchCam(W, H, o.top, o.bottom) : BD_fieldCam(W, H, o.top, o.bottom));
   if (pitch) m.pcam = c;
   m.mound = mound;
-  const cv = BD_layer(m, mound ? 'mound' : o.view, [W, H, dpr, o.top, o.bottom].join(), W, H, dpr, g => BD_park(g, c, W, H));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(cv, 0, 0);
+  if (gl) ctx.clearRect(0, 0, W * dpr, H * dpr);
+  else ctx.drawImage(BD_layer(m, mound ? 'mound' : o.view, [W, H, dpr, o.top, o.bottom].join(), W, H, dpr, g => BD_park(g, c, W, H)), 0, 0);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (pitch) BD_drawPitch(ctx, c, s, m, o);
   else BD_drawField(ctx, c, s, m, o);
+  BD_fx(ctx, c, m, o.now, W, H);
+}
+// Flash where bat met ball, and paper falling after a home run.
+function BD_fx(ctx, c, m, now, W, H) {
+  if (m.fx && now - m.fx.at < 230) {
+    const u = (now - m.fx.at) / 230, p = m.fx.sp || (m.fx.sp = BD_pt(c, m.fx.p[0], m.fx.p[1], m.fx.p[2])), r = 16 + 70 * u;
+    ctx.globalAlpha = 1 - u;
+    ctx.strokeStyle = '#fff6c2';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 5 * (1 - u) + 1;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + 0.3; ctx.moveTo(p[0] + Math.cos(a) * r * 0.45, p[1] + Math.sin(a) * r * 0.45); ctx.lineTo(p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r); }
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(p[0], p[1], 14 * (1 - u), 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  if (m.hrAt && now - m.hrAt < 3200) {
+    const u = (now - m.hrAt) / 3200, cols = ['#ffd23f', '#ff6b5e', '#58d17a', '#6fc3ff', '#ffffff', '#ff8ad0'];
+    ctx.globalAlpha = Math.min(1, (1 - u) * 3);
+    for (let i = 0; i < 90; i++) {
+      const x = ((i * 137.5) % 100) / 100 * W + Math.sin(u * 9 + i) * 18, y = -40 + (u * 1.5 + ((i * 61) % 100) / 100 * 0.9 - 0.5) * H, a = u * 12 + i;
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillRect(-5, -3 * Math.abs(Math.cos(a * 1.7)) - 1, 10, 6 * Math.abs(Math.cos(a * 1.7)) + 2); ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
 }
 
 // Engine events that drive the animations.
 function BD_event(m, e, s, now) {
+  if (e.type === 'contact') m.fx = { at: now, p: [s.ball.x, s.ball.y, s.ball.z] };
+  else if (e.type === 'hr') m.hrAt = now;
   if (e.type === 'windup') m.swingAt = null;
   else if (e.type === 'swing') {
     m.swingAt = now;

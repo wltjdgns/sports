@@ -363,7 +363,7 @@ function BM_Final({ sum, teams, onOk }) {
 }
 
 function BBMatch(props) {
-  const rootRef = React.useRef(null), canvasRef = React.useRef(null), scoreRef = React.useRef(null), gRef = React.useRef(null), doneRef = React.useRef(false);
+  const rootRef = React.useRef(null), canvasRef = React.useRef(null), glRef = React.useRef(null), scoreRef = React.useRef(null), gRef = React.useRef(null), doneRef = React.useRef(false);
   if (!gRef.current) BBMatch.last = gRef.current = BM_newGame(props);
   const G = gRef.current;
   const [h, setH] = React.useState(() => BM_hud(G, 0));
@@ -404,7 +404,7 @@ function BBMatch(props) {
       if (sig !== sigRef.current) { sigRef.current = sig; setH(hud); }
       if (!W || !H) return;
       const top = scoreRef.current ? scoreRef.current.offsetHeight : 0, bottom = touchRef.current && H > W ? 204 : 12;
-      BD_draw(ctx, W, H, dpr, s, G.model, { view: hud.view, top, bottom, now, user: !s.auto });
+      BD_draw(ctx, W, H, dpr, s, G.model, { view: hud.view, top, bottom, now, user: !s.auto, host: glRef.current });
     };
     const ro = new ResizeObserver(fit);
     ro.observe(root);
@@ -464,6 +464,7 @@ function BBMatch(props) {
 
   return (
     <div ref={rootRef} data-bm="root" style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: '#101820', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', overscrollBehavior: 'none' }}>
+      <div ref={glRef} style={{ position: 'absolute', inset: 0 }} />
       <canvas ref={canvasRef} data-bm="canvas" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); aimAt(e); }} onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) aimAt(e); }}
         onPointerUp={endAim} onPointerCancel={endAim} onLostPointerCapture={endAim} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
       <BM_Score h={h} teams={G.s.teams} narrow={size[0] < 640} onMenu={() => setMenu(true)} innerRef={scoreRef} />
