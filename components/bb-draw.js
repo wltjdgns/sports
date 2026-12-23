@@ -648,7 +648,9 @@ function BD_drawField(ctx, c, s, m, o) {
   }
   const figs = [];
   s.fielders.forEach((f, n) => {
-    const was = m.prev[n], moving = !!was && (was[0] !== f.x || was[1] !== f.y);
+    const was = m.prev[n], mv = m.mv2 || (m.mv2 = []);
+    if (was && (was[0] !== f.x || was[1] !== f.y)) mv[n] = now;
+    const moving = now - mv[n] < 120;
     m.prev[n] = [f.x, f.y];
     const pl2 = n ? ft.lineup[f.i] : ft.pitchers[s.mound[s.fldSide]];
     figs.push({ x: f.x, y: f.y, col: ft.color, cap: ft.color2, fld: n > 0, pants: BD_pants(s, s.fldSide), run: moving ? (now / 380) % 1 : null, num: pl2 && pl2.number, label: o.user && s.userFields && pl && (b.mode === 'held' ? b.holder : pl.sel) === n && pl2 ? pl2.number : null });
