@@ -122,7 +122,7 @@
     fork: { v: 0.87, bx: -0.02, bz: -0.36, dec: 8 },
     sweeper: { v: 0.84, bx: 0.4, bz: -0.06, dec: 7 },
     // no spin: slow, the break is drawn fresh on every throw and the ball flutters on the way (see release)
-    knuckle: { v: 0.7, bx: 0, bz: -0.14, dec: 10 },
+    knuckle: { v: 0.6, bx: 0, bz: -0.14, dec: 10 },
   };
   const DRAG = 0.0035, BOUNCE = 0.42, SKID = 0.86, ROLL_DEC = 5.5, CATCH_H = 2.7;
   // FLIGHT_SLOW stretches the pitch's time in the air so it can be read; BRK_VIS makes the bend show (the path bows by brk * BRK_VIS * 0.385)
