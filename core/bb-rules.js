@@ -29,7 +29,7 @@
 //       no swing. For exact sync let one side decide a timeout and send the default as a normal command.
 //     pitchCommand(state, { type, x, y, gauge }) -> bool   type from the pitcher's list, x, y the target in zone
 //         units, gauge the accuracy error 0 (perfect) .. 1 the pitcher's client measured
-//     batCommand(state, { swingTick, x, y } | null) -> bool   swing at tick pitch.t0 + swingTick (>= 1; the ball
+//     batCommand(state, { swingTick, x, y } | { bunt: true } | null) -> bool   bunt, or swing at tick pitch.t0 + swingTick (>= 1; the ball
 //         crosses the plate at pitch.t1) with the aim point x, y; null or swingTick null = take the pitch.
 //         The batter's client can play the flight on a restore(snapshot(state)) copy to find its swing.
 //     stealCommand(state, true | 1 | 2) -> bool   while state.wait is 'pitch'
@@ -374,11 +374,13 @@
   function batCommand(s, o) {
     if (s.wait !== 'bat') return false;
     const p = s.pitch, m = ZONE.aimMax;
-    if (o && Number.isInteger(o.swingTick) && Number.isFinite(o.x) && Number.isFinite(o.y)) {
+    if (o && o.bunt) s.bat.bunt = true;
+    else if (o && Number.isInteger(o.swingTick) && Number.isFinite(o.x) && Number.isFinite(o.y)) {
       s.bat.x = clamp(o.x, -m, m);
       s.bat.y = clamp(o.y, -m, m);
       s.bat.at = p.t0 + Math.max(1, o.swingTick);
-      s.bat.err = (s.bat.at - p.t1) * DT * 1000;
+      // the pitch is in slow motion, so the timing error is judged on the same scale as for a player against the computer
+      s.bat.err = ((s.bat.at - p.t1) * DT * 1000) / FLIGHT_SLOW;
     }
     return resume(s);
   }
@@ -554,7 +556,8 @@
       if (c.bunt && !s.bat.swung) s.bat.bunt = !s.bat.bunt;
       if (s.bat.bunt) { if (t >= p.t1 && !s.bat.swung) { autoAim(s, 0.7); bunt(s); } }
       else if (c.press && !s.bat.swung) { autoAim(s, 1); swing(s, ((t - p.t1) * DT * 1000) / FLIGHT_SLOW); }
-    } else if (s.bat.at === t) swing(s, s.bat.err);
+    } else if (s.bat.bunt) { if (t >= p.t1 && !s.bat.swung) { autoAim(s, 0.7); bunt(s); } }
+    else if (s.bat.at === t) swing(s, s.bat.err);
     if (s.phase === 'flight' && t >= p.t1 + LATE) called(s);
   }
 

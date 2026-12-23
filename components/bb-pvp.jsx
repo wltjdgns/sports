@@ -94,8 +94,10 @@ function BS_Pvp({ club, user, onBack, onPlay }) {
       if (!r) { if (!started.current) { setRoomId(null); setError('방이 닫혔습니다.'); } return; }
       const ps = Object.entries(r.players || {});
       if (r.meta.status === 'play' && ps.length === 2 && !started.current && me && r.players[me.uid]) {
+        const same = JSON.parse(ps[0][1].team).name === JSON.parse(ps[1][1].team).name;
         started.current = true;
-        const by = side => JSON.parse(ps.find(([, p]) => p.side === side)[1].team);
+        // the same club on both sides: say which is which
+        const by = side => { const [, p] = ps.find(([, x]) => x.side === side), tm = JSON.parse(p.team), tag = side === 'home' ? '홈' : '원정'; return same ? { ...tm, name: tm.name + ' ' + tag, short: tag } : tm; };
         onPlay({ roomId, host: r.meta.host === me.uid, home: by('home'), away: by('away'), innings: r.meta.innings, seed: r.meta.seed, userSide: r.players[me.uid].side, net: BBNet.line(roomId), name: me.name });
       }
     });

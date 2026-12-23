@@ -494,21 +494,23 @@ function BD_drawPitch(ctx, c, s, m, o) {
     if (cz(f.x, f.y) < 1 || p[0] < -60 || p[0] > c.cx * 2 + 60) continue;
     BD_figure(ctx, p[0], p[1], (tall * c.F) / p[2], { col: f.col || '#35517a', cap: f.cap, pants: f.pants, num: f.num, left: f.left, pose: f.crouch ? 'crouch' : f.pit ? 'pitch' : f.run != null ? 'run' : f.fld ? 'ready' : 'stand', t: f.pit ? wind : f.run });
   }
-  // strike zone
+  // strike zone: gone from the batter's eyes while the pitch is on its way, so balls and strikes have to be read off the ball
   const a = zp(-1, 1), b = zp(1, -1);
-  ctx.fillStyle = 'rgba(255,255,255,0.06)';
-  ctx.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let i = 1; i < 3; i++) {
-    const x = a[0] + ((b[0] - a[0]) * i) / 3, y = a[1] + ((b[1] - a[1]) * i) / 3;
-    ctx.moveTo(x, a[1]); ctx.lineTo(x, b[1]); ctx.moveTo(a[0], y); ctx.lineTo(b[0], y);
+  if (!(o.user && s.userBats && s.phase === 'flight' && s.pitch)) {
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 1; i < 3; i++) {
+      const x = a[0] + ((b[0] - a[0]) * i) / 3, y = a[1] + ((b[1] - a[1]) * i) / 3;
+      ctx.moveTo(x, a[1]); ctx.lineTo(x, b[1]); ctx.moveTo(a[0], y); ctx.lineTo(b[0], y);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
   }
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
   // where the last pitch crossed
   if (m.mark && now - m.mark.at < 1400 && s.phase !== 'flight') {
     const p = zp(m.mark.px, m.mark.py), al = 1 - (now - m.mark.at) / 1400;

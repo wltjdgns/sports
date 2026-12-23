@@ -50,56 +50,79 @@ function BM_pvpView(G, base) {
   const P = G.pvp, v = Object.create(base);
   v.userBats = base.batSide === P.side; v.userFields = base.fldSide === P.side; v.auto = false; v.user = P.side;
   if (P.pv && base.sel && base.wait === 'pitch') v.sel = { ...base.sel, type: P.pv.type, x: P.pv.x, y: P.pv.y, gauge: P.pv.gauge, stage: P.pv.stage === 'choose' ? 'choose' : 'gauge' };
-  if (P.prev && P.swung && base.bat) v.bat = { ...base.bat, swung: true };
+  if (base.bat && v.userBats && (P.bunt || (P.prev && P.swung))) v.bat = { ...base.bat, bunt: base.bat.bunt || P.bunt, swung: base.bat.swung || (!!P.prev && P.swung) };
   return v;
 }
+// Commands: { kind: 'pitch' | 'bat' | 'steal' | 'sub', by: side, data }. Each numbered slot is written once by whoever gets
+// there first, so a command that loses its slot (a steal landing just before the pitch) is sent again in the next one.
 function BM_pvpStep(G, dt, now) {
   const P = G.pvp, R = BBRules, real = P.real;
+  const send = cmd => { cmd.by = P.side; P.pending = { n: P.applied, cmd }; P.net.send(P.applied, cmd); };
+  let retry = null;
   // commands that have arrived, strictly in order
   while (real.wait && P.log[P.applied]) {
-    const c = P.log[P.applied];
-    if (c.kind !== real.wait) { P.broken = true; break; }
-    if (c.kind === 'pitch') R.pitchCommand(real, c.data || null); else R.batCommand(real, c.data || null);
-    P.applied++; P.sent = false; P.pv = null;
-    if (c.kind === 'bat' && P.prev) {
-      // I have already watched this pitch on my copy: bring the real game up to the same moment
-      if (P.evAt != null) G.evId = P.evAt;
-      const keep = G.model.swingAt, target = P.prev.tick;
-      P.prev = null; P.swung = false;
-      while (real.tick < target && !real.wait && real.phase !== 'final') { R.step(real, null, R.DT_MS); G.s = BM_pvpView(G, real); BM_events(G, now); }
-      if (keep != null) G.model.swingAt = keep;
+    const c = P.log[P.applied], k = c.kind, d = c.data || null, turn = k === 'pitch' || k === 'bat';
+    if (k === 'pitch' && real.wait === 'pitch') R.pitchCommand(real, d);
+    else if (k === 'bat' && real.wait === 'bat') R.batCommand(real, d);
+    else if (k === 'steal' && real.wait === 'pitch') R.stealCommand(real, d && d.which != null ? d.which : true);
+    else if (k === 'sub' && real.wait === 'pitch') { if (R.changePitcher(real, d && d.id)) P.pv = null; }
+    // anything else is a command for a moment that has already gone: both sides pass over it alike
+    if (P.pending && P.pending.n === P.applied) { if (!(c.by === P.side && k === P.pending.cmd.kind)) retry = P.pending.cmd; P.pending = null; }
+    P.applied++;
+    if (turn) { P.sent = false; P.pv = null; }
+    if (k === 'bat') {
+      P.bunt = false;
+      if (P.prev) {
+        // I have already watched this pitch on my copy: bring the real game up to the same moment
+        if (P.evAt != null) G.evId = P.evAt;
+        const keep = G.model.swingAt, target = P.prev.tick;
+        P.prev = null; P.swung = false;
+        while (real.tick < target && !real.wait && real.phase !== 'final') { R.step(real, null, R.DT_MS); G.s = BM_pvpView(G, real); BM_events(G, now); }
+        if (keep != null) G.model.swingAt = keep;
+      }
     }
   }
   if (real.wait !== P.lastWait) { P.lastWait = real.wait; P.waitAt = now; }
-  const mine = real.wait === 'pitch' ? real.fldSide === P.side : real.wait === 'bat' ? real.batSide === P.side : false;
+  const fielding = real.fldSide === P.side, mine = real.wait === 'pitch' ? fielding : real.wait === 'bat' ? !fielding : false;
+  // a command of mine that lost its slot goes out again while it still makes sense
+  if (retry && !P.pending && ((retry.kind === 'bat' && real.wait === 'bat' && !fielding) || (retry.kind !== 'bat' && real.wait === 'pitch' && (retry.kind === 'steal') !== fielding))) send(retry);
+  if (!fielding && G.cmd.bunt && (real.wait === 'pitch' || real.phase === 'pitch')) P.bunt = !P.bunt;
   if (!real.wait) R.step(real, null, dt);
-  else if (mine && real.wait === 'pitch') {
-    const pit = real.teams[real.fldSide].pitchers[real.mound[real.fldSide]], pv = P.pv || (P.pv = { type: real.sel.type, x: 0, y: 0, stage: 'choose', gauge: 0, at: now });
-    const inp = BM_input(G), m = R.ZONE.aimMax, cl = v => Math.max(-m, Math.min(m, v));
-    if (pv.stage === 'choose') {
-      if (G.cmd.pitch && pit.pitches.includes(G.cmd.pitch)) pv.type = G.cmd.pitch;
-      if (inp.aim) { pv.x = cl(inp.aim.x); pv.y = cl(inp.aim.y); } else { pv.x = cl(pv.x + (inp.dx * 3 * dt) / 1000); pv.y = cl(pv.y + (inp.dy * 3 * dt) / 1000); }
-      if (G.cmd.press) { pv.stage = 'gauge'; pv.at = now; }
-    } else if (pv.stage === 'gauge') {
-      const ph = (((now - pv.at) / R.DT_MS) * 0.04) % 2;
-      pv.gauge = ph < 1 ? ph : 2 - ph;
-      if (G.cmd.press) { pv.stage = 'sent'; P.sent = true; P.net.send(P.applied, { kind: 'pitch', data: { type: pv.type, x: pv.x, y: pv.y, gauge: Math.min(1, Math.abs(pv.gauge - real.sel.sweet) * 2) } }); }
+  else if (real.wait === 'pitch' && !P.pending) {
+    if (!fielding) { if (G.cmd.steal) send({ kind: 'steal', data: { which: true } }); }
+    else if (P.wantSub) { send({ kind: 'sub', data: { id: P.wantSub } }); P.wantSub = null; }
+    else if (!P.sent) {
+      const pit = real.teams[real.fldSide].pitchers[real.mound[real.fldSide]], pv = P.pv || (P.pv = { type: real.sel.type, x: 0, y: 0, stage: 'choose', gauge: 0, at: now });
+      const inp = BM_input(G), m = R.ZONE.aimMax, cl = v => Math.max(-m, Math.min(m, v));
+      if (pv.stage === 'choose') {
+        if (G.cmd.pitch && pit.pitches.includes(G.cmd.pitch)) pv.type = G.cmd.pitch;
+        if (inp.aim) { pv.x = cl(inp.aim.x); pv.y = cl(inp.aim.y); } else { pv.x = cl(pv.x + (inp.dx * 3 * dt) / 1000); pv.y = cl(pv.y + (inp.dy * 3 * dt) / 1000); }
+        if (G.cmd.press) { pv.stage = 'gauge'; pv.at = now; }
+      } else if (pv.stage === 'gauge') {
+        const ph = (((now - pv.at) / R.DT_MS) * 0.04) % 2;
+        pv.gauge = ph < 1 ? ph : 2 - ph;
+        if (G.cmd.press) { pv.stage = 'sent'; P.sent = true; send({ kind: 'pitch', data: { type: pv.type, x: pv.x, y: pv.y, gauge: Math.min(1, Math.abs(pv.gauge - real.sel.sweet) * 2) } }); }
+      }
     }
   } else if (mine && real.wait === 'bat') {
-    // watch the pitch on a copy and swing there; the answer goes out as the tick of the swing
-    if (!P.prev) { P.prev = R.restore(R.snapshot(real)); R.batCommand(P.prev, null); P.evAt = null; P.swung = false; }
+    // watch the pitch on a copy and swing there; the answer goes out as the tick of the swing. A bunt is settled as the
+    // pitch leaves the hand, so the copy can play it out exactly as the real game will.
+    if (!P.prev) {
+      P.prev = R.restore(R.snapshot(real)); P.evAt = null; P.swung = false;
+      if (P.bunt) { R.batCommand(P.prev, { bunt: true }); P.sent = true; send({ kind: 'bat', data: { bunt: true } }); } else R.batCommand(P.prev, null);
+    }
     const C = P.prev;
     if (!P.sent && G.cmd.press && C.pitch && C.phase === 'flight') {
       const st = k => (Number.isFinite(k) ? k : 50), pit = real.teams[real.fldSide].pitchers[real.mound[real.fldSide]], bat = real.teams[real.batSide].lineup[real.batter];
       const sa = 0.38 + (st(pit.stuff) - st(bat.contact)) * 0.0017, g = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 0.87, lim = v => Math.max(-1.15, Math.min(1.15, v));
       P.sent = P.swung = true; P.evAt = G.evId; G.model.swingAt = now;
-      P.net.send(P.applied, { kind: 'bat', data: { swingTick: Math.max(1, C.tick - C.pitch.t0), x: lim(C.pitch.px) + g() * sa, y: lim(C.pitch.py) + g() * sa } });
+      send({ kind: 'bat', data: { swingTick: Math.max(1, C.tick - C.pitch.t0), x: lim(C.pitch.px) + g() * sa, y: lim(C.pitch.py) + g() * sa } });
     }
     R.step(C, null, dt);
-    if (!P.sent && C.phase !== 'flight') { P.sent = true; P.net.send(P.applied, { kind: 'bat', data: null }); }
-  } else if (real.wait && !P.sent && now - P.waitAt > 45000) {
+    if (!P.sent && C.phase !== 'flight') { P.sent = true; send({ kind: 'bat', data: null }); }
+  } else if (real.wait && !mine && !P.pending && now - P.waitAt > 45000) {
     // the other player has gone quiet: put the default in for them (a fastball down the middle / no swing)
-    P.sent = true; P.net.send(P.applied, { kind: real.wait, data: null });
+    send({ kind: real.wait, data: null });
   }
   G.cmd = {};
   G.s = BM_pvpView(G, P.prev || real);
@@ -110,7 +133,7 @@ function BM_newGame(p) {
   if (p.control === 'pvp') {
     const s = BBRules.create({ home: p.home, away: p.away, innings: p.innings, userSide: p.userSide, seed: p.seed, mode: 'pvp' });
     const G = { s, mode: 'direct', taken: false, fastPref: false, skip: false, keys: {}, stick: { dx: 0, dy: 0 }, aim: null, cmd: {}, evId: 0, msg: '', msgTick: -1, toast: null, pitchInfo: '', keyCard: null, lastRole: 'watch', hrTick: -1, model: BD_model() };
-    G.pvp = { net: p.net, side: p.userSide === 'away' ? 'away' : 'home', real: s, log: [], applied: 0, sent: false, pv: null, prev: null, swung: false, evAt: null, lastWait: null, waitAt: 0, broken: false };
+    G.pvp = { net: p.net, side: p.userSide === 'away' ? 'away' : 'home', real: s, log: [], applied: 0, sent: false, pending: null, bunt: false, wantSub: null, pv: null, prev: null, swung: false, evAt: null, lastWait: null, waitAt: 0, broken: false };
     p.net.onCommand((n, c) => { G.pvp.log[n] = c; });
     G.s = BM_pvpView(G, s);
     return G;
@@ -191,9 +214,9 @@ function BM_hud(G, now) {
     stage: s.sel ? s.sel.stage : '', selType: s.sel ? s.sel.type : '', pitches: P.pitches || [], auto: s.auto, fast: G.fastPref, mode: G.mode, taken: G.taken,
     aField: s.assist.field, aRun: s.assist.run, msg: G.msg, pitchInfo: G.pitchInfo, toast: G.toast && now < G.toast.until ? G.toast.text : '', keyCard: G.keyCard,
     runners: role === 'run' ? s.runners.filter(r => !r.out && !r.scored).map(r => r.from) : [],
-    bunt: !!(s.bat && s.bat.bunt), canSteal: !G.pvp && role === 'bat' && choosing && s.runners.some(r => r.from < 3 && r.from > 0 && free(r.from + 1)), stealing: s.runners.some(r => r.steal),
+    bunt: !!(s.bat && s.bat.bunt), canSteal: role === 'bat' && choosing && !(G.pvp && !G.pvp.real.wait) && s.runners.some(r => r.from < 3 && r.from > 0 && free(r.from + 1)), stealing: s.runners.some(r => r.steal),
     canThrow: role === 'field' && !!s.prompt,
-    relief: !G.pvp && s.fldSide === s.user && (s.phase === 'dead' || choosing) ? s.teams[s.user].pitchers.map((p, i) => ({ id: p.id, name: p.name, i })).filter(p => !s.used[s.user].includes(p.i)) : null,
+    relief: s.fldSide === s.user && (G.pvp ? choosing && G.pvp.real.wait === 'pitch' && !G.pvp.sent : s.phase === 'dead' || choosing) ? s.teams[s.user].pitchers.map((p, i) => ({ id: p.id, name: p.name, i })).filter(p => !s.used[s.user].includes(p.i)) : null,
   };
 }
 
@@ -295,7 +318,7 @@ function BM_Controls({ G, h, touch }) {
       {hint('Space: 스윙 · V: 번트 · R: 도루')}
       <div style={{ ...right, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
         {(h.canSteal || h.stealing) && <BM_Btn id="steal" label={h.stealing ? '도루 준비' : '도루'} disabled={h.stealing} onPress={() => cmd({ steal: true })} />}
-        {!h.pvp && <BM_Btn id="bunt" label={h.bunt ? '번트 풀기' : '번트'} tone={h.bunt ? 'gold' : null} onPress={() => cmd({ bunt: true })} />}
+        <BM_Btn id="bunt" label={h.bunt ? '번트 풀기' : '번트'} tone={h.bunt ? 'gold' : null} onPress={() => cmd({ bunt: true })} />
         <BM_Btn id="swing" label="스윙" round tone="gold" onPress={() => cmd({ press: true })} style={{ width: 104, height: 104, fontSize: 22 }} />
       </div>
     </React.Fragment>
@@ -372,13 +395,13 @@ function BM_Menu({ G, h, onClose, onQuit, refresh }) {
         <BM_Toggle id="fast" label="빠르게 넘기기" note="컴퓨터가 대신 하는 동안 쉬는 시간 없이 진행" on={h.fast} onChange={v => { G.fastPref = v; BM_apply(G); refresh(); }} />
         <BM_Toggle id="assist-field" label="수비 보조" note="야수가 알아서 공을 쫓고, 던질 곳만 고릅니다" on={h.aField} onChange={v => { G.s.assist.field = v; refresh(); }} />
         <BM_Toggle id="assist-run" label="주루 보조" note="주자가 알아서 뜁니다 (도루는 직접)" on={h.aRun} onChange={v => { G.s.assist.run = v; refresh(); }} />
+        </>)}
         <div style={{ fontSize: 12, color: BM_UI.mute, fontWeight: 700 }}>투수 교체</div>
         {h.relief && h.relief.length ? (
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {h.relief.map(p => <button key={p.i} data-bm={'relief-' + p.i} onClick={() => { BBRules.changePitcher(G.s, p.id); refresh(); }} style={{ ...BM_plain, flex: '1 1 120px' }}>{p.name}</button>)}
+            {h.relief.map(p => <button key={p.i} data-bm={'relief-' + p.i} onClick={() => { if (G.pvp) G.pvp.wantSub = p.id; else BBRules.changePitcher(G.s, p.id); refresh(); if (G.pvp) onClose(); }} style={{ ...BM_plain, flex: '1 1 120px' }}>{p.name}</button>)}
           </div>
         ) : <div style={{ fontSize: 13, color: BM_UI.mute }}>{h.relief ? '남은 투수가 없습니다.' : '우리 팀 수비 중, 투구 전에만 바꿀 수 있습니다.'}</div>}
-        </>)}
         {h.pvp && <div style={{ fontSize: 13, color: BM_UI.mute }}>친구 대결은 멈추지 않습니다. 나가면 경기가 끝납니다.</div>}
         <button data-bm="resume" onClick={onClose} style={{ ...BM_primary, marginTop: 6 }}>계속하기</button>
         {ask ? (

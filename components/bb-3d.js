@@ -241,13 +241,20 @@ function merge(parts) {
   return out;
 }
 const MAT = {};
-function looks(team, pants) {
-  const key = team.color + '|' + team.color2 + '|' + pants;
+// road: the visitors' grey shirt with the club colour kept on the cap, trim and socks, worn when both clubs would
+// otherwise look alike
+function looks(team, pants, road) {
+  const key = team.color + '|' + team.color2 + '|' + pants + (road ? '|road' : '');
   if (!MAT[key]) {
-    const c = new THREE.Color(team.color || '#35517a'), c2 = team.color2 && team.color2 !== team.color ? team.color2 : '#f1f1f1';
-    MAT[key] = { jersey: toon(c), cap: toon(c.clone().multiplyScalar(0.8)), pants: toon(pants), sock: toon(c.clone().multiplyScalar(0.7)), trim: toon(c2), ink: c.r * 0.299 + c.g * 0.587 + c.b * 0.114 > 0.45 ? '#1b2430' : '#ffffff' };
+    const c = new THREE.Color(team.color || '#35517a'), c2 = team.color2 && team.color2 !== team.color ? team.color2 : '#f1f1f1', j = road ? new THREE.Color('#8e97a3') : c;
+    MAT[key] = { jersey: toon(j), cap: toon(c.clone().multiplyScalar(0.8)), pants: toon(pants), sock: toon(c.clone().multiplyScalar(0.7)), trim: toon(road ? c : c2), ink: j.r * 0.299 + j.g * 0.587 + j.b * 0.114 > 0.45 ? '#1b2430' : '#ffffff' };
   }
   return MAT[key];
+}
+// two club colours too close to tell apart on the field
+function alike(a, b) {
+  const x = new THREE.Color(a.color || '#35517a'), y = new THREE.Color(b.color || '#35517a');
+  return Math.hypot(x.r - y.r, x.g - y.g, x.b - y.b) < 0.22;
 }
 const BASEMAT = {};
 function baseMats() {
@@ -343,8 +350,8 @@ function mkRig(build) {
 function mkFigure() {
   return { root: new THREE.Group(), rigs: {}, cur: null, want: null, yaw: 0, key: null, last: null };
 }
-function dress(f, team, pants, number, name) {
-  f.want = { L: looks(team, pants), number, name: name || '' };
+function dress(f, team, pants, number, name, road) {
+  f.want = { L: looks(team, pants, road), number, name: name || '' };
 }
 
 // Poses are joint angles in degrees. tw: hips yaw, sp/hd: spine and head, s/e: shoulder and elbow, h/k: hip and knee,
@@ -419,10 +426,10 @@ const LOAD = [
 ];
 const SWING = [
   [0.12, pose({ tw: 30, sd: 0.06, sp: [12, -26, 6], hd: [4, 44, 0], sR: [-40, 0, -30], eR: [-124, 0, 0], hL: [-22, 0, 28], kL: 22, hR: [-10, 0, -18], kR: 46, bat: [108, 0, 62] })],
-  [0.26, pose({ tw: 78, sd: 0.16, sp: [16, 22, 10], hd: [18, -56, 0], sR: [-66, 0, 20], eR: [-28, 0, 0], hL: [-26, 0, 22], kL: 6, hR: [14, 0, -16], kR: 64, bat: [0, 0, 94] })],
-  [0.42, pose({ tw: 98, sd: 0.2, sp: [10, 46, 6], hd: [8, -90, 0], sR: [-88, 0, 34], eR: [-8, 0, 0], hL: [-20, 0, 20], kL: 4, hR: [18, 0, -14], kR: 72, bat: [-30, 0, 70] })],
-  [0.7, pose({ tw: 110, sd: 0.2, sp: [2, 72, -6], hd: [0, -108, 0], sR: [-112, 0, 58], eR: [-84, 0, 0], hL: [-12, 0, 18], kL: 8, hR: [22, 0, -12], kR: 76, bat: [-140, 0, 44] })],
-  [1, pose({ tw: 114, sd: 0.18, sp: [-4, 80, -8], hd: [0, -112, 0], sR: [-124, 0, 62], eR: [-110, 0, 0], hL: [-8, 0, 16], kL: 6, hR: [20, 0, -10], kR: 70, bat: [-178, 0, 30] })],
+  [0.26, pose({ tw: 78, sd: 0.16, sp: [16, 22, 10], hd: [18, -56, 0], sR: [-66, 0, 20], eR: [-28, 0, 0], hL: leg(0.12, -0.88, 0.46), kL: 6, hR: leg(-0.08, -0.95, -0.3), kR: 34, bat: [0, 0, 94] })],
+  [0.42, pose({ tw: 98, sd: 0.2, sp: [10, 46, 6], hd: [8, -90, 0], sR: [-88, 0, 34], eR: [-8, 0, 0], hL: leg(-0.05, -0.88, 0.47), kL: 4, hR: leg(0.04, -0.94, -0.33), kR: 32, bat: [-30, 0, 70] })],
+  [0.7, pose({ tw: 110, sd: 0.2, sp: [2, 72, -6], hd: [0, -108, 0], sR: [-112, 0, 58], eR: [-84, 0, 0], hL: leg(-0.14, -0.88, 0.44), kL: 6, hR: leg(0.1, -0.93, -0.35), kR: 30, bat: [-140, 0, 44] })],
+  [1, pose({ tw: 114, sd: 0.18, sp: [-4, 80, -8], hd: [0, -112, 0], sR: [-124, 0, 62], eR: [-110, 0, 0], hL: leg(-0.16, -0.89, 0.42), kL: 8, hR: leg(0.12, -0.93, -0.34), kR: 30, bat: [-178, 0, 30] })],
 ];
 const smooth = t => t * t * (3 - 2 * t);
 const ARM = ['aL', 'bL', 'aR', 'bR'], unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
@@ -589,13 +596,14 @@ function render(host, W, H, dpr, s, m, o) {
     F = aim(E(0, tgt[1] - dist * Math.cos(el), dist * Math.sin(el)), E(fc.lx, fc.ly, 0), fc.F * fc.zoom, W, H, fc.cy, 5, jx, jy);
   }
   // people
+  const road = alike(s.teams.home, s.teams.away);
   const big = pitchView ? 1 : clamp(3600 / F, 2.8, 5), figs = S.figs;
   let n = 0;
   for (const f of figs) f.root.visible = false;
   const put = (key, team, side, who, x, y, face, p, opt) => {
     const f = figs[n++];
     if (!f) return;
-    dress(f, team, pantsOf(side), who && who.number, who && who.name);
+    dress(f, team, pantsOf(side), who && who.number, who && who.name, road && side === 'away');
     let dx = face[0] - x, dy = face[1] - y;
     if (f.key === key && f.last && opt.run) { const mx = x - f.last[0], my = y - f.last[1]; if (mx * mx + my * my > 1e-6) { dx = mx; dy = my; } else { dx = 0; dy = 0; } }
     f.key = key; f.last = [x, y];
@@ -615,11 +623,14 @@ function render(host, W, H, dpr, s, m, o) {
     put('r' + r.i, bt, s.batSide, bt.lineup[r.i], r.x, r.y, [0, R.RUBBER], run ? runPose((r.p * 9) % 1) : POSE.stand, { run, bat: false });
   }
   if (pitchView) {
-    const B = bt.lineup[s.batter], dir = B.bats === 'L' ? -1 : 1, bunt = s.bat && s.bat.bunt, sw = m.swingAt == null ? 0 : clamp((now - m.swingAt) / SWING_MS, 0.001, 1);
+    const B = bt.lineup[s.batter], dir = B.bats === 'L' ? -1 : 1, bunt = s.bat && s.bat.bunt, since = m.swingAt == null ? -1 : now - m.swingAt;
+    const sw = since < 0 ? 0 : clamp(since / SWING_MS, 0.001, 1), back = since < 0 ? 0 : clamp((since - SWING_MS - 450) / 420, 0, 1);
     // the load follows the pitch in, and eases back if it is taken
     const want = sw ? 1 : s.phase === 'flight' && s.pitch ? clamp(((frac(s) - s.pitch.t0) / (s.pitch.t1 - s.pitch.t0)) * 1.7, 0, 1) : wind * 0.35;
     m.load = (m.load || 0) + (want - (m.load || 0)) * 0.25;
-    const bp = bunt ? POSE.bunt : batPose(B.batForm, m.load, sw);
+    let bp = bunt ? POSE.bunt : batPose(B.batForm, m.load, sw);
+    // once the swing is over he comes back to the stance, instead of holding the finish until the next pitch
+    if (back > 0 && !bunt) { bp = mix(bp, batPose(B.batForm, 0, 0), smooth(back)); if (back >= 1) { m.swingAt = null; m.load = 0; } }
     if (!bunt && !sw) { const idle = 1 - m.load; bp.bat = [bp.bat[0], bp.bat[1], bp.bat[2] + Math.sin(now / 240) * 5 * idle]; bp.sp = [bp.sp[0] + Math.sin(now / 480) * 1.6 * idle, bp.sp[1], bp.sp[2]]; }
     put('b', bt, s.batSide, B, -0.98 * dir, 0, [-0.98 * dir + dir, 0], bp, { left: B.bats === 'L', bat: true });
     const bj = figs[n - 1] && figs[n - 1].cur.J.bat, tr = m.sweep || (m.sweep = []);
