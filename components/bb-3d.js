@@ -639,7 +639,10 @@ function render(host, W, H, dpr, s, m, o) {
   };
   const sel = s.sel, wind = sel && sel.stage === 'windup' ? clamp((frac(s) - sel.at) / 30, 0, 1) * 0.76 : s.phase === 'flight' && s.pitch ? 0.76 + 0.24 * clamp((frac(s) - s.pitch.t0) / 14, 0, 1) : 0;
   s.fielders.forEach((f, i) => {
-    const P = i ? ft.lineup[f.i] : ft.pitchers[s.mound[s.fldSide]], was = m.was && m.was[i], moving = !!was && (was[0] !== f.x || was[1] !== f.y);
+    const P = i ? ft.lineup[f.i] : ft.pitchers[s.mound[s.fldSide]], was = m.was && m.was[i], mv = m.mv || (m.mv = []);
+    // the engine steps 50 times a second and the screen draws more often: a frame with no step in it is not a fielder standing still
+    if (was && (was[0] !== f.x || was[1] !== f.y)) mv[i] = now;
+    const moving = now - mv[i] < 120;
     (m.was || (m.was = []))[i] = [f.x, f.y];
     if (pitchView && i === 1) { if (mound) put('c', ft, s.fldSide, null, 0, -1.3, [0, 10], POSE.crouch, {}); return; }
     if (pitchView && i === 0) { const pp = keyed(PITCHES[P.pitchForm] || PITCH, wind); if (!wind) pp.sp[0] += Math.sin(now / 700) * 1.4; return put('f0', ft, s.fldSide, P, f.x, f.y, [0, 0], pp, { left: P && P.throws === 'L' }); }
