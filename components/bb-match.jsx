@@ -21,7 +21,7 @@ function BM_say(G, e) {
     case 'sub': return [`투수 교체: ${s.teams[e.side].pitchers[e.pitcher].name}`];
     case 'key': return [`승부처: ${BM_KEYTEXT[e.code] || ''}`];
     case 'ball': return [e.balls >= 4 ? null : '볼', '볼'];
-    case 'strike': return [e.strikes >= 3 ? null : e.looking ? '스트라이크' : '헛스윙', e.looking ? '스트라이크!' : '헛스윙!'];
+    case 'strike': return [e.strikes >= 3 ? null : e.looking ? '스트라이크' : e.chase ? '볼에 헛스윙' : '헛스윙', e.looking ? '스트라이크!' : '헛스윙!'];
     case 'foul': return ['파울', '파울'];
     case 'walk': return ['볼넷으로 출루', '볼넷'];
     case 'contact': return [e.la > 28 ? '높이 뜬 타구' : e.la < 6 ? '땅볼 타구' : '잘 맞은 타구'];
@@ -113,10 +113,9 @@ function BM_pvpStep(G, dt, now) {
     }
     const C = P.prev;
     if (!P.sent && G.cmd.press && C.pitch && C.phase === 'flight') {
-      const st = k => (Number.isFinite(k) ? k : 50), pit = real.teams[real.fldSide].pitchers[real.mound[real.fldSide]], bat = real.teams[real.batSide].lineup[real.batter];
-      const sa = 0.38 + (st(pit.stuff) - st(bat.contact)) * 0.0017, g = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 0.87, lim = v => Math.max(-1.15, Math.min(1.15, v));
+      const g = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 0.87, [ax, ay] = R.aimFor(C, g(), g(), 1);
       P.sent = P.swung = true; P.evAt = G.evId; G.model.swingAt = now;
-      send({ kind: 'bat', data: { swingTick: Math.max(1, C.tick - C.pitch.t0), x: lim(C.pitch.px) + g() * sa, y: lim(C.pitch.py) + g() * sa } });
+      send({ kind: 'bat', data: { swingTick: Math.max(1, C.tick - C.pitch.t0), x: ax, y: ay } });
     }
     R.step(C, null, dt);
     if (!P.sent && C.phase !== 'flight') { P.sent = true; send({ kind: 'bat', data: null }); }

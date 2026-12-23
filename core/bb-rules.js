@@ -466,16 +466,23 @@
   }
 
   // The user only times the swing: the bat goes to the pitch as well as the batter's contact allows, and cannot reach far off the plate.
-  function autoAim(s, k) {
-    const p = s.pitch, sa = (0.38 + (stat(pitcherOf(s), 'stuff') - stat(batterOf(s), 'contact')) * 0.0017) * k;
-    s.bat.x = clamp(p.px, -1.15, 1.15) + gauss(s) * sa;
-    s.bat.y = clamp(p.py, -1.15, 1.15) + gauss(s) * sa;
+  // (gx, gy) is the random part. On a strike the bat is never out of reach: good timing always gets a piece of it, at worst a foul.
+  // Off the plate it may miss however good the timing.
+  function aimFor(s, gx, gy, k) {
+    const p = s.pitch, sa = (0.38 + (stat(pitcherOf(s), 'stuff') - stat(batterOf(s), 'contact')) * 0.0017) * k, lim = reach(s) * 0.97;
+    let ex = gx * sa, ey = gy * sa;
+    const d = Math.hypot(ex, ey);
+    if (p.strike && d > lim) { ex *= lim / d; ey *= lim / d; }
+    return [clamp(p.px, -1.15, 1.15) + ex, clamp(p.py, -1.15, 1.15) + ey];
   }
+  function autoAim(s, k) { const gx = gauss(s), gy = gauss(s); [s.bat.x, s.bat.y] = aimFor(s, gx, gy, k); }
+  // how far from the middle of the bat the ball may be and still be touched (zone units)
+  const reach = s => 0.7 + (stat(batterOf(s), 'contact') - stat(pitcherOf(s), 'stuff')) * 0.003;
 
   // Timing error (ms, + late) and aim offset (zone units) to a batted ball, or null for a miss.
   function contact(s, errMs) {
     const B = batterOf(s), P = pitcherOf(s), ex = s.bat.x - s.pitch.px, ey = s.bat.y - s.pitch.py;
-    const tw = 67.5 + (stat(B, 'contact') - deception(P)) * 0.2, ra = 0.7 + (stat(B, 'contact') - stat(P, 'stuff')) * 0.003;
+    const tw = 67.5 + (stat(B, 'contact') - deception(P)) * 0.2, ra = reach(s);
     const d = Math.hypot(ex, ey);
     if (Math.abs(errMs) > tw || d > ra) return null;
     const q = (1 - (errMs / tw) ** 2) * (1 - (d / ra) ** 2), rad = Math.PI / 180;
@@ -558,7 +565,7 @@
   function called(s) {
     if (s.bat.swung || s.pitch.strike) {
       s.strikes++;
-      emit(s, 'strike', { looking: !s.bat.swung, strikes: s.strikes });
+      emit(s, 'strike', { looking: !s.bat.swung, chase: s.bat.swung && !s.pitch.strike, strikes: s.strikes });
       if (s.strikes >= 3) strikeout(s);
     } else {
       s.balls++;
@@ -1065,7 +1072,7 @@
 
   const snapshot = s => JSON.parse(JSON.stringify(s));
 
-  const api = { FLIGHT_SLOW, DT_MS: DT * 1000, BASES, ZONE, PLATE, BALL_R, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, runnerXY, fenceAt, fatigue, breakOf };
+  const api = { FLIGHT_SLOW, DT_MS: DT * 1000, BASES, ZONE, PLATE, BALL_R, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, aimFor, runnerXY, fenceAt, fatigue, breakOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BBRules = api;
 })(typeof window !== 'undefined' ? window : globalThis);
