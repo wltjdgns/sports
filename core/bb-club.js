@@ -76,6 +76,26 @@
 
   const rollStat = (rnd, mean) => int(Math.round(mean + (rnd() * 2 - 1) * 8), 1, 99, 1);
 
+  // Looks only: height in cm, build, and which batting and pitching form the player uses. A player without them
+  // (an older save, a computer team) gets values worked out from the id, so they stay the same every time.
+  const BUILDS = ['slim', 'normal', 'big'], FORMS = 4, MIN_HEIGHT = 165, MAX_HEIGHT = 200;
+  function withLook(p, raw) {
+    let h = 7;
+    for (const ch of p.id) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+    const r = raw || {};
+    p.height = int(r.height, MIN_HEIGHT, MAX_HEIGHT, 172 + (h % 20));
+    p.build = BUILDS.includes(r.build) ? r.build : BUILDS[(h >>> 5) % 3];
+    p.batForm = int(r.batForm, 0, FORMS - 1, (h >>> 8) % FORMS);
+    p.pitchForm = int(r.pitchForm, 0, FORMS - 1, (h >>> 11) % FORMS);
+    return p;
+  }
+  function setLook(club, playerId, look) {
+    const p = findPlayer(club, playerId);
+    if (!p || !isObj(look)) return false;
+    withLook(p, { ...p, ...look });
+    return true;
+  }
+
   function makePlayers(rnd, teamId, base) {
     const used = new Set();
     const numbers = shuffle(rnd, Array.from({ length: 99 }, (_, i) => i + 1));
@@ -84,7 +104,7 @@
       do name = pick(rnd, SURNAMES) + pick(rnd, GIVEN); while (used.has(name) || isBlockedName(name));
       used.add(name);
       const leftArm = !RIGHT_ARM_ONLY.includes(pos) && rnd() < (pos === 'P' ? 0.25 : 0.2);
-      return { id: teamId + '-' + id, name, number: numbers.pop(), bats: rnd() < 0.3 ? 'L' : 'R', throws: leftArm ? 'L' : 'R', pos };
+      return withLook({ id: teamId + '-' + id, name, number: numbers.pop(), bats: rnd() < 0.3 ? 'L' : 'R', throws: leftArm ? 'L' : 'R', pos });
     };
     const lineup = shuffle(rnd, POSITIONS).map((pos, i) => {
       const p = person('b' + (i + 1), pos);
@@ -386,7 +406,7 @@
     const name = typeof raw.name === 'string' ? text(Array.from(raw.name.trim()).slice(0, 8).join(''), 8) : null;
     const pos = pitcher ? 'P' : raw.pos;
     if (!name || (!pitcher && !POSITIONS.includes(pos))) return null;
-    const p = { id: raw.id, name, number: int(raw.number, 0, 99, 0), bats: raw.bats === 'L' ? 'L' : 'R', throws: raw.throws === 'L' ? 'L' : 'R', pos };
+    const p = withLook({ id: raw.id, name, number: int(raw.number, 0, 99, 0), bats: raw.bats === 'L' ? 'L' : 'R', throws: raw.throws === 'L' ? 'L' : 'R', pos }, raw);
     for (const s of BAT_STATS.concat(PITCH_STATS)) p[s] = int(raw[s], 1, MAX_STAT, 1);
     p.pitches = [];
     if (pitcher) {
@@ -442,7 +462,7 @@
   const api = {
     MAX_STAT, VERSION, POSITIONS, BAT_STATS, PITCH_STATS, PITCH_TYPES, SURNAMES, GIVEN, GAME_DAYS, COIN_VALUE, RANK_BONUS, REWARD,
     newClub, aiTeam, isBlockedName, findPlayer, upgradableStats, upgradeCost, upgrade, EXTRA_PITCHES, ALL_PITCHES, learnablePitches, pitchCost, learnPitch, cheat,
-    rename, setNumber, setBats, setClubName, setColors, swapLineup, setStarter, setSettings,
+    rename, setNumber, setBats, setLook, MIN_HEIGHT, MAX_HEIGHT, setClubName, setColors, swapLineup, setStarter, setSettings,
     addCoins, reward, nextGame, playDay, standings, seasonResult, startNextSeason, serialize, deserialize,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

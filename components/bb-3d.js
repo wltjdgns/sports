@@ -68,29 +68,19 @@ const decal = (color, layer, o) => lam(color, { polygonOffset: true, polygonOffs
 const circle = (x, y, r, n) => Array.from({ length: n || 48 }, (_, i) => { const a = (i / (n || 48)) * Math.PI * 2; return [x + r * Math.cos(a), y + r * Math.sin(a)]; });
 const quad = (x0, y0, x1, y1, w) => { const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy), nx = (-dy / l) * w * 0.5, ny = (dx / l) * w * 0.5; return [[x0 + nx, y0 + ny], [x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x0 - nx, y0 - ny]]; };
 
+// Rows of empty seats: a back and a cushion per seat, an aisle every few metres.
 function crowdTex(seat) {
-  return tex(1024, 512, (g, w, h) => {
-    const r = rng(11), rows = 4, rh = h / rows, pw = w / 10, shirts = ['#f4f1ea', '#f4f1ea', '#e24b4b', '#2f6fd0', '#f2c14e', '#3aa36b', '#1e2a44', '#ff8fb1', '#8c5ad6', '#ff9c3a', '#9aa3ad'], skins = ['#f3c9a2', '#e0ad84', '#c98f62', '#8a5a3c'], hairs = ['#1b1b22', '#3a2a1c', '#6b4a2a', '#c9a35a', '#8d8d93'];
-    const pick = a => a[(r() * a.length) | 0];
-    for (let j = 0; j < rows; j++) {
-      const y = j * rh;
-      g.fillStyle = seat; g.fillRect(0, y, w, rh);
-      g.fillStyle = 'rgba(0,0,0,0.32)'; g.fillRect(0, y, w, rh * 0.16);
-      for (let i = 0; i < 10; i++) {
-        const x = i * pw + pw / 2 + (r() - 0.5) * 8;
-        g.fillStyle = 'rgba(255,255,255,0.1)'; g.fillRect(i * pw + 8, y + rh * 0.42, pw - 16, rh * 0.58);
-        if (r() < 0.1) continue;
-        const shirt = pick(shirts), skin = pick(skins), up = r() < 0.16;
-        g.fillStyle = shirt;
-        g.beginPath(); g.moveTo(x - 34, y + rh); g.quadraticCurveTo(x - 36, y + rh * 0.52, x - 14, y + rh * 0.5); g.lineTo(x + 14, y + rh * 0.5); g.quadraticCurveTo(x + 36, y + rh * 0.52, x + 34, y + rh); g.closePath(); g.fill();
-        g.fillStyle = 'rgba(0,0,0,0.14)'; g.fillRect(x - 34, y + rh * 0.86, 68, rh * 0.14);
-        if (up) { g.strokeStyle = skin; g.lineWidth = 11; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 28, y + rh * 0.56); g.lineTo(x - 38, y + rh * 0.24); g.moveTo(x + 28, y + rh * 0.56); g.lineTo(x + 38, y + rh * 0.24); g.stroke(); }
-        g.fillStyle = skin; g.fillRect(x - 6, y + rh * 0.4, 12, rh * 0.12);
-        g.beginPath(); g.arc(x, y + rh * 0.3, 19, 0, 7); g.fill();
-        g.fillStyle = r() < 0.35 ? pick(shirts) : pick(hairs);
-        g.beginPath(); g.arc(x, y + rh * 0.27, 20, Math.PI * 1.02, Math.PI * 1.98); g.closePath(); g.fill();
-      }
+  return tex(512, 256, (g, w, h) => {
+    const rows = 4, rh = h / rows, n = 10, pw = w / n, c = new THREE.Color(seat), sh = k => '#' + c.clone().multiplyScalar(k).getHexString();
+    g.fillStyle = sh(0.45); g.fillRect(0, 0, w, h);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
+      if (i === 0) continue;
+      const x = i * pw + 4, y = j * rh;
+      g.fillStyle = sh(1); g.fillRect(x, y + rh * 0.16, pw - 8, rh * 0.5);
+      g.fillStyle = sh(1.25); g.fillRect(x, y + rh * 0.16, pw - 8, rh * 0.1);
+      g.fillStyle = sh(0.72); g.fillRect(x, y + rh * 0.66, pw - 8, rh * 0.22);
     }
+    g.fillStyle = '#aab3bf'; g.fillRect(0, 0, pw * 0.8, h);
   }, true);
 }
 
@@ -233,13 +223,13 @@ function numMat(n, ink) {
 
 function mkFigure() {
   const G = geos(), M = baseMats(), root = new THREE.Group(), J = {}, tagged = { jersey: [], cap: [], pants: [], sock: [] };
+  const bulk = [], wide = m => { bulk.push([m, m.scale.x, m.scale.z]); return m; };
   const mesh = (parent, geo, mat, x, y, z, tag) => { const m = new THREE.Mesh(geo, mat || M.skin); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; parent.add(m); if (tag) tagged[tag].push(m); return m; };
   const joint = (parent, name, x, y, z) => { const j = new THREE.Group(); j.position.set(x, y, z); parent.add(j); J[name] = j; return j; };
   const hips = joint(root, 'hips', 0, 0.93, 0);
-  mesh(hips, G.pelvis, null, 0, 0.02, 0, 'pants').scale.z = 0.76;
-  mesh(hips, G.belt, M.dark, 0, 0.13, 0).scale.z = 0.76;
+  for (const m of [mesh(hips, G.pelvis, null, 0, 0.02, 0, 'pants'), mesh(hips, G.belt, M.dark, 0, 0.13, 0)]) { m.scale.z = 0.76; wide(m); }
   const spine = joint(hips, 'sp', 0, 0.1, 0);
-  mesh(spine, G.torso, null, 0, 0.26, 0, 'jersey').scale.z = 0.66;
+  { const m = mesh(spine, G.torso, null, 0, 0.26, 0, 'jersey'); m.scale.z = 0.66; wide(m); }
   const num = mesh(spine, G.num, null, 0, 0.31, -0.145);
   num.rotation.y = Math.PI; num.castShadow = false;
   mesh(spine, G.neck, null, 0, 0.55, 0);
@@ -252,16 +242,16 @@ function mkFigure() {
   for (const sx of [-1, 1]) mesh(head, G.eye, M.eye, sx * 0.043, 0.095, 0.108).castShadow = false;
   for (const [s, sx] of [['L', 1], ['R', -1]]) {
     const sh = joint(spine, 's' + s, sx * 0.262, 0.47, 0);
-    mesh(sh, G.shoulder, null, 0, 0, 0, 'jersey');
-    mesh(sh, G.upper, null, 0, -0.145, 0, 'jersey');
+    wide(mesh(sh, G.shoulder, null, 0, 0, 0, 'jersey'));
+    wide(mesh(sh, G.upper, null, 0, -0.145, 0, 'jersey'));
     const el = joint(sh, 'e' + s, 0, -0.29, 0);
-    mesh(el, G.fore, null, 0, -0.13, 0);
+    wide(mesh(el, G.fore, null, 0, -0.13, 0));
     J['hand' + s] = joint(el, 'w' + s, 0, -0.28, 0);
     mesh(J['hand' + s], G.hand);
     const hp = joint(hips, 'h' + s, sx * 0.108, -0.04, 0);
-    mesh(hp, G.thigh, null, 0, -0.22, 0, 'pants');
+    wide(mesh(hp, G.thigh, null, 0, -0.22, 0, 'pants'));
     const kn = joint(hp, 'k' + s, 0, -0.44, 0);
-    mesh(kn, G.shin, null, 0, -0.21, 0, 'sock');
+    wide(mesh(kn, G.shin, null, 0, -0.21, 0, 'sock'));
     J['foot' + s] = mesh(kn, G.foot, M.dark, 0, -0.44, 0.07);
   }
   const glove = mesh(J.handL, G.glove, M.glove, 0, -0.04, 0.02);
@@ -269,7 +259,7 @@ function mkFigure() {
   const bat = joint(J.handR, 'bat', 0, 0, 0);
   mesh(bat, G.bat, M.bat, 0, 0.27, 0);
   mesh(bat, G.knob, M.bat, 0, -0.16, 0);
-  return { root, J, tagged, num, glove, bat, helmet, look: null, numKey: null, last: null, yaw: 0 };
+  return { root, J, tagged, num, glove, bat, helmet, bulk, build: 1, look: null, numKey: null, last: null, yaw: 0 };
 }
 function dress(f, team, pants, number) {
   const L = looks(team, pants);
@@ -301,6 +291,18 @@ const BAT = [
   [0.5, pose({ tw: 62, sp: [14, 36, 0], hd: [8, -28, 0], sL: [-66, 0, 12], eL: [-14, 0, 0], sR: [-70, 0, 24], eR: [-22, 0, 0], hL: [-22, 0, 20], kL: 14, hR: [8, 0, -14], kR: 46, bat: [0, 0, 92] })],
   [1, pose({ tw: 92, sp: [6, 58, 0], hd: [0, -60, 0], sL: [-96, 0, 44], eL: [-118, 0, 0], sR: [-100, 0, 52], eR: [-72, 0, 0], hL: [-14, 0, 18], kL: 8, hR: [14, 0, -12], kR: 58, bat: [-150, 0, 40] })],
 ];
+// Other ways to stand in and to throw: the standard keys with some of them changed, or one put in.
+const vary = (keys, ch, extra) => keys.map((k, i) => [k[0], ch[i] ? { ...k[1], ...ch[i] } : k[1]]).concat(extra || []).sort((a, b) => a[0] - b[0]);
+const BATS = [BAT,
+  vary(BAT, { 0: { tw: 30, sp: [8, -34, 0], hd: [0, 46, 0], hL: [-12, 0, 26], kL: 18, hR: [-22, 0, -12], kR: 32 } }),
+  vary(BAT, { 0: { sp: [32, -16, 0], hd: [-20, 72, 0], hL: [-44, 0, 22], kL: 64, hR: [-44, 0, -22], kR: 64, bat: [118, 0, 30] } }),
+  vary(BAT, { 0: { sp: [2, -12, 0], hL: [-5, 0, 7], kL: 8, hR: [-5, 0, -7], kR: 8, sR: [-72, 0, -14], eR: [-122, 0, 0], bat: [166, 0, 8] } }, [[0.24, pose({ tw: -8, sp: [4, -20, 0], hd: [0, 76, 0], sL: [-78, 0, -50], eL: [-52, 0, 0], sR: [-66, 0, -16], eR: [-120, 0, 0], hL: [-72, 0, 6], kL: 88, hR: [-12, 0, -8], kR: 22, bat: [160, 0, 12] })]]),
+];
+const PITCHES = [PITCH,
+  vary(PITCH, { 3: { sp: [10, 0, -10], sR: [0, 0, -88], eR: [-70, 0, 0] }, 4: { sp: [22, 30, -14], hd: [-14, -22, 10], sR: [-78, 0, -62], eR: [-12, 0, 0] }, 5: { sp: [46, 40, 0], sR: [-62, 0, 30] } }),
+  vary(PITCH, { 3: { sp: [30, 0, -22], sR: [30, 0, -60], eR: [-30, 0, 0] }, 4: { sp: [58, 20, -30], hd: [-42, -10, 22], sR: [-52, 0, -40], eR: [-8, 0, 0], kL: 66 }, 5: { sp: [66, 36, -10], sR: [-100, 0, 10] } }),
+  vary(PITCH, { 1: { sp: [-8, 0, 0], sL: [-150, -20, -8], eL: [-52, 0, 0], sR: [-150, 20, 8], eR: [-52, 0, 0], hL: [-128, 0, 0], kL: 120 } }),
+];
 const smooth = t => t * t * (3 - 2 * t);
 function mix(a, b, t) {
   const o = {};
@@ -318,9 +320,11 @@ function runPose(t) {
   return pose({ sp: [14, 0, 0], hd: [-10, 0, 0], sL: [42 * s, 0, 6], eL: [-86, 0, 0], sR: [-42 * s, 0, -6], eR: [-86, 0, 0], hL: [-12 - 42 * s, 0, 2], kL: 12 + 66 * Math.max(0, Math.cos(a)), hR: [-12 + 42 * s, 0, -2], kR: 12 + 66 * Math.max(0, -Math.cos(a)) });
 }
 const VT = new THREE.Vector3(), VU = new THREE.Vector3();
+const BUILD = { slim: 0.87, normal: 1, big: 1.17 };
 // Puts a figure at engine (x, y), turned to face (dx, dy), in the given pose. o: { left, scale, bat, glove }
 function place(f, x, y, dx, dy, p, o) {
-  const J = f.J, r = (j, a) => j.rotation.set(a[0] * D, a[1] * D, a[2] * D), left = !!o.left, k = o.scale || 1;
+  const J = f.J, r = (j, a) => j.rotation.set(a[0] * D, a[1] * D, a[2] * D), left = !!o.left, who = o.who || {}, k = (o.scale || 1) * (clamp(+who.height || 180, 160, 205) / 180), w = BUILD[who.build] || 1;
+  if (f.build !== w) { f.build = w; for (const [m, bx, bz] of f.bulk) { m.scale.x = bx * w; m.scale.z = bz * w; } }
   f.root.visible = true;
   if (dx || dy) f.yaw = Math.atan2(dx, -dy);
   f.root.rotation.y = f.yaw;
@@ -427,31 +431,31 @@ function render(host, W, H, dpr, s, m, o) {
   const big = pitchView ? 1 : clamp(3600 / F, 2.8, 5), figs = S.figs;
   let n = 0;
   for (const f of figs) f.root.visible = false;
-  const put = (key, team, side, number, x, y, face, p, opt) => {
+  const put = (key, team, side, who, x, y, face, p, opt) => {
     const f = figs[n++];
     if (!f) return;
-    dress(f, team, pantsOf(side), number);
+    dress(f, team, pantsOf(side), who && who.number);
     let dx = face[0] - x, dy = face[1] - y;
     if (f.key === key && f.last && opt.run) { const mx = x - f.last[0], my = y - f.last[1]; if (mx * mx + my * my > 1e-6) { dx = mx; dy = my; } else { dx = 0; dy = 0; } }
     f.key = key; f.last = [x, y];
-    place(f, x, y, dx, dy, p, { ...opt, scale: big });
+    place(f, x, y, dx, dy, p, { ...opt, scale: big, who });
   };
   const sel = s.sel, wind = sel && sel.stage === 'windup' ? clamp((frac(s) - sel.at) / 30, 0, 1) * 0.76 : s.phase === 'flight' && s.pitch ? 0.76 + 0.24 * clamp((frac(s) - s.pitch.t0) / 14, 0, 1) : 0;
   s.fielders.forEach((f, i) => {
     const P = i ? ft.lineup[f.i] : ft.pitchers[s.mound[s.fldSide]], was = m.was && m.was[i], moving = !!was && (was[0] !== f.x || was[1] !== f.y);
     (m.was || (m.was = []))[i] = [f.x, f.y];
     if (pitchView && i === 1) { if (mound) put('c', ft, s.fldSide, null, 0, -1.3, [0, 10], POSE.crouch, {}); return; }
-    if (pitchView && i === 0) return put('f0', ft, s.fldSide, P && P.number, f.x, f.y, [0, 0], keyed(PITCH, wind), { left: P && P.throws === 'L' });
-    put('f' + i, ft, s.fldSide, P && P.number, f.x, f.y, pitchView || !live(s) ? [0, 0] : [b.x, b.y], moving ? runPose((now / 420) % 1) : i === 1 ? POSE.crouch : POSE.ready, { run: moving });
+    if (pitchView && i === 0) return put('f0', ft, s.fldSide, P, f.x, f.y, [0, 0], keyed(PITCHES[P.pitchForm] || PITCH, wind), { left: P && P.throws === 'L' });
+    put('f' + i, ft, s.fldSide, P, f.x, f.y, pitchView || !live(s) ? [0, 0] : [b.x, b.y], moving ? runPose((now / 420) % 1) : i === 1 ? POSE.crouch : POSE.ready, { run: moving });
   });
   for (const r of s.runners) {
     if (r.out || r.scored || (pitchView && r.from <= 0)) continue;
     const run = r.p !== r.target;
-    put('r' + r.i, bt, s.batSide, bt.lineup[r.i].number, r.x, r.y, [0, R.RUBBER], run ? runPose((r.p * 9) % 1) : POSE.stand, { run, bat: false });
+    put('r' + r.i, bt, s.batSide, bt.lineup[r.i], r.x, r.y, [0, R.RUBBER], run ? runPose((r.p * 9) % 1) : POSE.stand, { run, bat: false });
   }
   if (pitchView) {
     const B = bt.lineup[s.batter], dir = B.bats === 'L' ? -1 : 1, sw = s.bat && s.bat.bunt ? null : m.swingAt == null ? 0 : (now - m.swingAt) / 190;
-    put('b', bt, s.batSide, B.number, -0.98 * dir, 0, [-0.98 * dir + dir, 0], sw == null ? POSE.bunt : keyed(BAT, sw), { left: B.bats === 'L', bat: true });
+    put('b', bt, s.batSide, B, -0.98 * dir, 0, [-0.98 * dir + dir, 0], sw == null ? POSE.bunt : keyed(BATS[B.batForm] || BAT, sw), { left: B.bats === 'L', bat: true });
   }
   // ball
   let x = b.x, y = b.y, z = b.z, show = !(b.mode === 'dead' || (b.mode === 'held' && b.holder < 0));
@@ -488,7 +492,7 @@ const live = s => s.phase === 'play' && s.ball.mode !== 'dead';
 // kind 'player': one player close up. o: { team, number, pitcher, left }
 const SHOTS = new Map();
 function shot(kind, o, w, h) {
-  const key = JSON.stringify([kind, o.team.color, o.team.color2, o.number, o.pitcher, o.left, w, h]);
+  const who = o.who || {}, key = JSON.stringify([kind, o.team.color, o.team.color2, o.number, o.pitcher, o.left, who.height, who.build, who.batForm, who.pitchForm, w, h]);
   if (SHOTS.has(key)) return SHOTS.get(key);
   if (S.ok === null) { try { init(); } catch (e) { S.ok = false; console.warn('3D off', e); } }
   if (!S.ok) return null;
@@ -505,8 +509,8 @@ function shot(kind, o, w, h) {
     const f = S.figs[0];
     dress(f, o.team, '#f3f1ea', o.number);
     const sx = o.left ? 1 : -1;
-    if (o.pitcher) place(f, 0, R.RUBBER, 0, -1, keyed(PITCH, 0.52), { left: o.left });
-    else place(f, 0, R.RUBBER, sx, 0, keyed(BAT, 0), { left: o.left, bat: true });
+    if (o.pitcher) place(f, 0, R.RUBBER, 0, -1, keyed(PITCHES[who.pitchForm] || PITCH, 0.72), { left: o.left, who });
+    else place(f, 0, R.RUBBER, sx, 0, keyed(BATS[who.batForm] || BAT, 0), { left: o.left, bat: true, who });
     aim(E((o.pitcher ? sx : -sx) * 2.4, R.RUBBER - 4.6, 1.45), E(0, R.RUBBER - (o.pitcher ? 0.45 : 0), 1.0), h * 1.9, w, h, h * 0.5, 0.3);
   }
   S.renderer.render(S.scene, S.cam);
@@ -515,4 +519,4 @@ function shot(kind, o, w, h) {
   return url;
 }
 
-window.BD3 = { render, shot, THREE, mkFigure, place, dress, POSE, PITCH, BAT, keyed, runPose, state: S, init };
+window.BD3 = { render, shot, THREE, mkFigure, place, dress, POSE, PITCH, BAT, BATS, PITCHES, keyed, runPose, state: S, init };

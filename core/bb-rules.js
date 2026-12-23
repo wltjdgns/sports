@@ -410,7 +410,7 @@
   function aiBat(s) {
     const B = batterOf(s), P = pitcherOf(s), p = s.pitch, bat = s.bat;
     const off = Math.max(0, Math.abs(p.px) - 1, Math.abs(p.py) - 1), two = s.strikes === 2 ? 1 : 0;
-    const want = p.strike ? 0.64 + 0.22 * two : clamp(0.27 + (stat(P, 'stuff') - stat(B, 'eye')) * 0.002 + 0.12 * two - off * 0.6, 0.02, 0.9);
+    const want = p.strike ? 0.64 + 0.22 * two : clamp(0.4 + (stat(P, 'stuff') - stat(B, 'eye')) * 0.003 + 0.12 * two + PITCHES[p.type].dec * 0.012 - off * 0.45, 0.03, 0.9);
     if (rnd(s) >= want) return;
     const sa = 0.38 + (stat(P, 'stuff') - stat(B, 'contact')) * 0.0017;
     bat.err = gauss(s) * (37 + (deception(P) - stat(B, 'contact')) * 0.13 + PITCHES[p.type].dec);

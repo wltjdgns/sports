@@ -72,7 +72,7 @@ function BS_Player({ club, player, act, onBack }) {
   return (
     <BS_Page>
       <BS_Header title="선수 카드" onBack={onBack} right={<BS_Funds value={club.funds} />} />
-      <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--hairline)' }}><BS_Shot kind="player" team={club} number={player.number} pitcher={pitcher} left={(pitcher ? player.throws : player.bats) === 'L'} w={560} h={230} style={{ aspectRatio: '560 / 230' }} /></div>
+      <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--hairline)' }}><BS_Shot kind="player" team={club} number={player.number} pitcher={pitcher} left={(pitcher ? player.throws : player.bats) === 'L'} who={player} w={560} h={230} style={{ aspectRatio: '560 / 230' }} /></div>
       <div style={{ ...BS_card, padding: 16, display: 'flex', alignItems: 'center', gap: 14, borderTop: `3px solid ${club.color}` }}>
         <span style={{
           width: 60, height: 60, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -122,6 +122,21 @@ function BS_Player({ club, player, act, onBack }) {
         <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr)' }}>
           <span style={BS_label}>타석</span>
           <BS_Segment name="bats" options={[['R', '우타'], ['L', '좌타']]} value={player.bats} onChange={v => act(c => BBClub.setBats(c, player.id, v))} />
+        </div>
+        <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr) 64px' }}>
+          <label style={BS_label} htmlFor="bs-height">키</label>
+          <input id="bs-height" data-input="height" type="range" min={BBClub.MIN_HEIGHT} max={BBClub.MAX_HEIGHT} value={player.height} onChange={e => act(c => BBClub.setLook(c, player.id, { height: +e.target.value }))} style={{ width: '100%', minHeight: 44, accentColor: 'var(--accent)' }} />
+          <span style={{ fontSize: 15, fontWeight: 700, textAlign: 'right', ...BS_tnum }}>{player.height}cm</span>
+        </div>
+        <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr)' }}>
+          <span style={BS_label}>체형</span>
+          <BS_Segment name="build" options={[['slim', '마름'], ['normal', '보통'], ['big', '큼']]} value={player.build} onChange={v => act(c => BBClub.setLook(c, player.id, { build: v }))} />
+        </div>
+        <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr)' }}>
+          <span style={BS_label}>{pitcher ? '투구폼' : '타격폼'}</span>
+          {pitcher
+            ? <BS_Segment name="pitch-form" options={[[0, '오버핸드'], [1, '사이드암'], [2, '언더핸드'], [3, '하이킥']]} value={player.pitchForm} onChange={v => act(c => BBClub.setLook(c, player.id, { pitchForm: v }))} />
+            : <BS_Segment name="bat-form" options={[[0, '기본'], [1, '오픈'], [2, '웅크림'], [3, '레그킥']]} value={player.batForm} onChange={v => act(c => BBClub.setLook(c, player.id, { batForm: v }))} />}
         </div>
         {pitcher ? (
           <BS_Button variant="secondary" data-action="starter" disabled={starter} onClick={() => { if (act(c => BBClub.setStarter(c, player.id))) say('선발 투수로 정했어요.'); }}>
