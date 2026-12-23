@@ -108,7 +108,15 @@
   const DT = 0.02, TICK_US = 20000, G = 9.8;
   const BASE = 27.4, DIAG = BASE / Math.SQRT2, RUBBER = 18.4, FENCE_LINE = 100, FENCE_MID = 122, FENCE_H = 3;
   const BASES = [[0, 0], [DIAG, DIAG], [0, 2 * DIAG], [-DIAG, DIAG], [0, 0]];
-  const ZONE = { halfW: 0.25, midZ: 0.85, halfH: 0.3, aimMax: 1.6 };
+  // The strike zone as the KBO's automated system calls it (2026): from 27.04 % to 55.75 % of the batter's height, and the
+  // plate (43.18 cm) plus 2 cm on each side. Any part of the ball in it counts, so the limits for the ball's centre are a
+  // ball's radius wider. Width is judged at the plate's middle plane, height at both the middle plane and the end plane.
+  // The plate's back point is the origin: end plane y = 0, middle plane y = PLATE / 2, front edge y = PLATE.
+  const PLATE = 0.4318, BALL_R = 0.0365;
+  const zoneOf = h => ({ halfW: PLATE / 2 + 0.02 + BALL_R, midZ: ((0.5575 + 0.2704) / 2) * h, halfH: ((0.5575 - 0.2704) / 2) * h + BALL_R, aimMax: 1.6 });
+  const ZONE = zoneOf(1.8);
+  // The bat meets the ball out in front: a quarter of a metre ahead of the plate's front edge.
+  const CONTACT_Y = PLATE + 0.25;
   const POS = ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
   const HOME_POS = [[0, RUBBER], [0, -1.2], [18, 25], [10, 40], [-18, 25], [-10, 40], [-39, 76], [0, 92], [39, 76]];
   // v: speed against the fastball; bx, bz: break in metres for a right-hander (+x toward first base)
@@ -126,8 +134,8 @@
   };
   const DRAG = 0.0035, BOUNCE = 0.42, SKID = 0.86, ROLL_DEC = 5.5, CATCH_H = 2.7;
   // FLIGHT_SLOW stretches the pitch's time in the air so it can be read; BRK_VIS makes the bend show (the path bows by brk * BRK_VIS * 0.385)
-  // A swing takes SWING_T ticks from the press to the bat meeting the ball, and they meet at the front of the plate, one tick
-  // before the pitch would reach its back point. So the right moment to press is pitch.tp = t1 - 1 - SWING_T, and pitch.tc is contact.
+  // A swing takes SWING_T ticks from the press to the bat meeting the ball, and they meet CONTACT_Y in front of the plate's back
+  // point. pitch.tc is the moment the ball is there, and the right moment to press is pitch.tp = tc - SWING_T (neither is whole).
   const BAT_AIM = 7, FLIGHT_SLOW = 1.6, BRK_VIS = 3, BUNT_R = 0.95, SWING_T = 4;
   const AIM_SPD = 3, GAUGE_STEP = 0.04, SWEET = 0.75, AI_PITCH = 50, WINDUP = 30, LATE = 4;
   const XFER = 32, XFER_OF = 50, POP = 12, POP_VAR = 10, WAIT_TICKS = 1500, PROMPT = 35, STILL = 40, PLAY_CAP = 1500, BOX_WAIT = 12, START = 3, LEAD = 0.12;
@@ -279,8 +287,7 @@
     s.paDone = false;
     s.batter = s.order[s.batSide];
     // the zone goes with the batter: a taller one has a higher and taller zone, the width is the plate's
-    const zk = clamp(+batterOf(s).height || 180, 160, 205) / 180;
-    s.zone = { halfW: ZONE.halfW, midZ: ZONE.midZ * zk, halfH: ZONE.halfH * zk, aimMax: ZONE.aimMax };
+    s.zone = zoneOf(clamp(+batterOf(s).height || 180, 160, 205) / 100);
     if (!s.userFields && !s.pvp && fatigue(s) >= 0.6) relieve(s);
     emit(s, 'batter', { side: s.batSide, i: s.batter });
     s.key = findKey(s);
@@ -344,11 +351,13 @@
     const t1 = s.tick + Math.max(15, Math.round(((RUBBER - 1.6) / ((kmh / 3.6) * 0.94) / DT) * FLIGHT_SLOW));
     // where the hand lets go, by throwing form (over, side, under, high kick) and the pitcher's height: [off to the side, in front of the rubber, up]
     const rel = (RELEASE[P.pitchForm] || RELEASE[0]).map(v => (v * clamp(+P.height || 180, 160, 205)) / 180);
-    s.pitch = { type: sel.type, kmh, t0: s.tick, t1, tc: t1 - 1, tp: t1 - 1 - SWING_T, from: { x: -rel[0] * hand, y: RUBBER - rel[1], z: rel[2] }, to: { x: px * s.zone.halfW, z: s.zone.midZ + py * s.zone.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, dec: k.dec, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };
+    const tc = s.tick + (t1 - s.tick) * (1 - CONTACT_Y / (RUBBER - rel[1]));
+    s.pitch = { type: sel.type, kmh, t0: s.tick, t1, tc, tp: tc - SWING_T, from: { x: -rel[0] * hand, y: RUBBER - rel[1], z: rel[2] }, to: { x: px * s.zone.halfW, z: s.zone.midZ + py * s.zone.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, dec: k.dec, px, py, strike: false };
     if (kn) {
       s.pitch.brk = { x: 0.26 * move * gauss(s), z: (k.bz + 0.16 * gauss(s)) * move };
       s.pitch.wob = { n: 4 + 3 * rnd(s), ph: 6.283 * rnd(s), x: 0.085, z: 0.055 };
     }
+    s.pitch.strike = inZone(s.pitch, s.zone);
     pitLine(s).np++;
     s.phase = 'flight';
     s.ball.mode = 'pitch';
@@ -356,6 +365,11 @@
     emit(s, 'pitch', { pitch: sel.type, kmh });
     if (s.pvp) s.wait = 'bat';
     else if (!s.userBats) aiBat(s);
+  }
+  // Strike or ball, off the path the ball takes: across at the middle plane, up and down at the middle and the end plane.
+  function inZone(p, z) {
+    const m = pitchAt(p, 1 - PLATE / 2 / p.from.y), e = pitchAt(p, 1), lo = z.midZ - z.halfH, hi = z.midZ + z.halfH;
+    return Math.abs(m.x) <= z.halfW && m.z >= lo && m.z <= hi && e.z >= lo && e.z <= hi;
   }
   // The ball heads for where it would go without spin and bends in late.
   function pitchAt(p, u) {
@@ -446,7 +460,7 @@
     if (rnd(s) >= want) return;
     const sa = 0.38 + (stat(P, 'stuff') - stat(B, 'contact')) * 0.0017;
     bat.err = gauss(s) * (37 + (deception(P) - stat(B, 'contact')) * 0.13 + p.dec);
-    bat.at = Math.max(s.tick + 1, p.tc + Math.round(bat.err / (DT * 1000)));
+    bat.at = Math.max(s.tick + 1, Math.round(p.tc + bat.err / (DT * 1000)));
     bat.x = p.px + gauss(s) * sa;
     bat.y = p.py + gauss(s) * sa;
   }
@@ -626,7 +640,7 @@
   }
   function startPlay(s, hit) {
     newPlay(s, 'hit');
-    Object.assign(s.ball, { mode: 'hit', holder: -1, x: 0, y: 0.3, z: 0.9, vx: hit.vx, vy: hit.vy, vz: hit.vz, landed: false, roll: false });
+    Object.assign(s.ball, { mode: 'hit', holder: -1, x: 0, y: CONTACT_Y, z: 0.9, vx: hit.vx, vy: hit.vy, vz: hit.vz, landed: false, roll: false });
     for (const r of s.runners) r.steal = false;
     const b = newRunner(s, s.batter, 0);
     b.target = 1;
@@ -1016,6 +1030,8 @@
       if (!s.wait) tick(s);
       else if (++s.waited >= WAIT_TICKS) (s.wait === 'pitch' ? pitchCommand : batCommand)(s, null);
     }
+    // a finished game is the same state however the time was fed in
+    if (s.phase === 'final') s.acc = 0;
     return s;
   }
 
@@ -1049,7 +1065,7 @@
 
   const snapshot = s => JSON.parse(JSON.stringify(s));
 
-  const api = { FLIGHT_SLOW, DT_MS: DT * 1000, BASES, ZONE, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, runnerXY, fenceAt, fatigue, breakOf };
+  const api = { FLIGHT_SLOW, DT_MS: DT * 1000, BASES, ZONE, PLATE, BALL_R, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, runnerXY, fenceAt, fatigue, breakOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BBRules = api;
 })(typeof window !== 'undefined' ? window : globalThis);

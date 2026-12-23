@@ -120,11 +120,12 @@ function buildPark(scene) {
       b.position.copy(E(B[i][0], B[i][1], 0.045)); b.rotation.y = q; b.castShadow = b.receiveShadow = true;
       grp.add(b);
     }
-    grp.add(flat([[-0.22 * k, 0], [0.22 * k, 0], [0.22 * k, -0.22 * k], [0, -0.44 * k], [-0.22 * k, -0.22 * k]], white, 4));
+    // home plate: its back point is where the foul lines meet
+    grp.add(flat([[-0.216 * k, 0.432 * k], [0.216 * k, 0.432 * k], [0.216 * k, 0.216 * k], [0, 0], [-0.216 * k, 0.216 * k]], white, 4));
     grp.add(flat(quad(-0.31 * k, R.RUBBER, 0.31 * k, R.RUBBER, 0.16 * k), white, 4));
   }
   for (const sx of [-1, 1]) {
-    const x0 = sx * 0.37, x1 = sx * 1.59, y0 = -0.92, y1 = 0.92;
+    const x0 = sx * 0.37, x1 = sx * 1.59, y0 = -0.7, y1 = 1.13;
     for (const [a, b, c, d] of [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]]) thin.add(flat(quad(a, b, c, d, 0.07), white, 4));
   }
   P.add(thin, fat);
@@ -659,7 +660,7 @@ function render(host, W, H, dpr, s, m, o) {
     // once the swing is over he comes back to the stance, instead of holding the finish until the next pitch
     if (back > 0 && !bunt) { bp = mix(bp, batPose(B.batForm, 0, 0), smooth(back)); if (back >= 1) { m.swingAt = null; m.load = 0; } }
     if (!bunt && !sw) { const idle = 1 - m.load; bp.bat = [bp.bat[0], bp.bat[1], bp.bat[2] + Math.sin(now / 240) * 5 * idle]; bp.sp = [bp.sp[0] + Math.sin(now / 480) * 1.6 * idle, bp.sp[1], bp.sp[2]]; }
-    put('b', bt, s.batSide, B, -0.98 * dir, 0, [-0.98 * dir + dir, 0], bp, { left: B.bats === 'L', bat: true });
+    put('b', bt, s.batSide, B, -0.98 * dir, 0.2, [-0.98 * dir + dir, 0.2], bp, { left: B.bats === 'L', bat: true });
     const bj = figs[n - 1] && figs[n - 1].cur.J.bat, tr = m.sweep || (m.sweep = []);
     if (!bunt && sw > 0 && sw < 0.62 && bj) { bj.updateWorldMatrix(true, false); tr.push([bj.localToWorld(new THREE.Vector3(0, 0.18, 0)), bj.localToWorld(new THREE.Vector3(0, 0.7, 0))]); if (tr.length > 9) tr.shift(); } else if (tr.length) tr.shift();
   }

@@ -495,7 +495,8 @@ function BD_drawPitch(ctx, c, s, m, o) {
     BD_figure(ctx, p[0], p[1], (tall * c.F) / p[2], { col: f.col || '#35517a', cap: f.cap, pants: f.pants, num: f.num, left: f.left, pose: f.crouch ? 'crouch' : f.pit ? 'pitch' : f.run != null ? 'run' : f.fld ? 'ready' : 'stand', t: f.pit ? wind : f.run });
   }
   // strike zone: gone from the batter's eyes while the pitch is on its way, so balls and strikes have to be read off the ball
-  const a = zp(-1, 1), b = zp(1, -1);
+  // The box is the zone itself; a ball that so much as touches it is a strike, so the ball's centre may be a radius outside.
+  const zkx = 1 - R.BALL_R / Z.halfW, zky = 1 - R.BALL_R / Z.halfH, a = zp(-zkx, zky), b = zp(zkx, -zky);
   if (!(o.user && s.userBats && s.phase === 'flight' && s.pitch)) {
     ctx.fillStyle = 'rgba(255,255,255,0.06)';
     ctx.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
@@ -724,7 +725,7 @@ function BD_event(m, e, s, now) {
   if (e.type === 'windup') m.swingAt = null;
   else if (e.type === 'swing') {
     m.swingAt = now;
-    if (s.userBats && s.pitch) { const ms = Math.round((s.tick - s.pitch.tp) * BBRules.DT_MS); m.timing = { at: now, text: Math.abs(ms) <= 55 ? '딱 맞음!' : ms < 0 ? '빨랐어요 ' + -ms + 'ms' : '늦었어요 ' + ms + 'ms', col: Math.abs(ms) <= 55 ? '#58d17a' : ms < 0 ? '#7ef0ff' : '#ff8a5c' }; }
+    if (s.userBats && s.pitch) { const ms = Math.round((s.tick - s.pitch.tp) * BBRules.DT_MS / 5) * 5; m.timing = { at: now, text: Math.abs(ms) <= 55 ? '딱 맞음!' : ms < 0 ? '빨랐어요 ' + -ms + 'ms' : '늦었어요 ' + ms + 'ms', col: Math.abs(ms) <= 55 ? '#58d17a' : ms < 0 ? '#7ef0ff' : '#ff8a5c' }; }
   }
   else if (e.type === 'pitch') { m.live = s.pitch; m.mark = null; m.speed = { kmh: e.kmh, type: e.pitch, at: now }; if (s.userBats) m.tips = (m.tips || 0) + 1; }
   else if ((e.type === 'ball' || e.type === 'strike' || e.type === 'foul') && m.live) m.mark = { px: m.live.px, py: m.live.py, strike: e.type !== 'ball', at: now };
