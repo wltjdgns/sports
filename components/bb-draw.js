@@ -559,13 +559,13 @@ function BD_drawPitch(ctx, c, s, m, o) {
     }
     // timing guide, fixed where the pitch will cross the plate: the gold ring closes on the white one as the ball arrives
     if (o.user && s.userBats && !s.bat.swung && u0 < 1.05) {
-      const e = R.pitchAt(p, BD_PAST), q = BD_pt(c, e.x, e.y, e.z), R0 = ((0.068 * c.F) / q[2]) * 1.3, near = Math.abs(BD_frac(s) - p.t1) * 20 <= 45;
+      const e = R.pitchAt(p, (p.tc - p.t0) / (p.t1 - p.t0)), q = BD_pt(c, e.x, e.y, e.z), R0 = ((0.068 * c.F) / q[2]) * 1.3, near = Math.abs(BD_frac(s) - p.tp) * 20 <= 45, uP = (BD_frac(s) - p.t0) / (p.tp - p.t0);
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(255,255,255,0.9)';
       ctx.beginPath(); ctx.arc(q[0], q[1], R0, 0, Math.PI * 2); ctx.stroke();
       ctx.lineWidth = 4;
       ctx.strokeStyle = near ? '#58d17a' : '#ffd23f';
-      ctx.beginPath(); ctx.arc(q[0], q[1], R0 * (1 + 3 * Math.max(0, 1 - u0)), 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(q[0], q[1], R0 * (1 + 3 * Math.max(0, 1 - uP)), 0, Math.PI * 2); ctx.stroke();
     }
   } else m.trail.length = 0;
   if (o.user && s.userBats) {
@@ -724,7 +724,7 @@ function BD_event(m, e, s, now) {
   if (e.type === 'windup') m.swingAt = null;
   else if (e.type === 'swing') {
     m.swingAt = now;
-    if (s.userBats && s.pitch) { const ms = Math.round((s.tick - s.pitch.t1) * BBRules.DT_MS); m.timing = { at: now, text: Math.abs(ms) <= 55 ? '딱 맞음!' : ms < 0 ? '빨랐어요 ' + -ms + 'ms' : '늦었어요 ' + ms + 'ms', col: Math.abs(ms) <= 55 ? '#58d17a' : ms < 0 ? '#7ef0ff' : '#ff8a5c' }; }
+    if (s.userBats && s.pitch) { const ms = Math.round((s.tick - s.pitch.tp) * BBRules.DT_MS); m.timing = { at: now, text: Math.abs(ms) <= 55 ? '딱 맞음!' : ms < 0 ? '빨랐어요 ' + -ms + 'ms' : '늦었어요 ' + ms + 'ms', col: Math.abs(ms) <= 55 ? '#58d17a' : ms < 0 ? '#7ef0ff' : '#ff8a5c' }; }
   }
   else if (e.type === 'pitch') { m.live = s.pitch; m.mark = null; m.speed = { kmh: e.kmh, type: e.pitch, at: now }; if (s.userBats) m.tips = (m.tips || 0) + 1; }
   else if ((e.type === 'ball' || e.type === 'strike' || e.type === 'foul') && m.live) m.mark = { px: m.live.px, py: m.live.py, strike: e.type !== 'ball', at: now };

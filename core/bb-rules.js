@@ -126,7 +126,9 @@
   };
   const DRAG = 0.0035, BOUNCE = 0.42, SKID = 0.86, ROLL_DEC = 5.5, CATCH_H = 2.7;
   // FLIGHT_SLOW stretches the pitch's time in the air so it can be read; BRK_VIS makes the bend show (the path bows by brk * BRK_VIS * 0.385)
-  const BAT_AIM = 7, FLIGHT_SLOW = 1.6, BRK_VIS = 3, BUNT_R = 0.95;
+  // A swing takes SWING_T ticks from the press to the bat meeting the ball, and they meet at the front of the plate, one tick
+  // before the pitch would reach its back point. So the right moment to press is pitch.tp = t1 - 1 - SWING_T, and pitch.tc is contact.
+  const BAT_AIM = 7, FLIGHT_SLOW = 1.6, BRK_VIS = 3, BUNT_R = 0.95, SWING_T = 4;
   const AIM_SPD = 3, GAUGE_STEP = 0.04, SWEET = 0.75, AI_PITCH = 50, WINDUP = 30, LATE = 4;
   const XFER = 32, XFER_OF = 50, POP = 12, POP_VAR = 10, WAIT_TICKS = 1500, PROMPT = 35, STILL = 40, PLAY_CAP = 1500, BOX_WAIT = 12, START = 3, LEAD = 0.12;
   const DEAD_PA = 60, DEAD_FOUL = 25, THR_AVG = 32, RUN_MARGIN = 0.05, TAG_R = 1.2, FOUL_Q = 0.45;
@@ -289,7 +291,7 @@
   function startPitch(s) {
     s.phase = 'pitch';
     s.sel = { type: pitcherOf(s).pitches[0], x: 0, y: 0, stage: 'choose', gauge: 0, sweet: SWEET, err: 0, at: s.tick };
-    s.bat = { x: 0, y: 0, swung: false, at: -1, err: 0 };
+    s.bat = { x: 0, y: 0, swung: false, done: false, at: -1, err: 0 };
     s.pitch = s.play = s.prompt = null;
     s.fielders.forEach((f, n) => { f.x = HOME_POS[n][0]; f.y = HOME_POS[n][1]; });
     Object.assign(s.ball, { mode: 'held', holder: 0, x: 0, y: RUBBER, z: 1.2, vx: 0, vy: 0, vz: 0, landed: false, roll: false, gone: false });
@@ -342,7 +344,7 @@
     const t1 = s.tick + Math.max(15, Math.round(((RUBBER - 1.6) / ((kmh / 3.6) * 0.94) / DT) * FLIGHT_SLOW));
     // where the hand lets go, by throwing form (over, side, under, high kick) and the pitcher's height: [off to the side, in front of the rubber, up]
     const rel = (RELEASE[P.pitchForm] || RELEASE[0]).map(v => (v * clamp(+P.height || 180, 160, 205)) / 180);
-    s.pitch = { type: sel.type, kmh, t0: s.tick, t1, from: { x: -rel[0] * hand, y: RUBBER - rel[1], z: rel[2] }, to: { x: px * s.zone.halfW, z: s.zone.midZ + py * s.zone.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, dec: k.dec, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };
+    s.pitch = { type: sel.type, kmh, t0: s.tick, t1, tc: t1 - 1, tp: t1 - 1 - SWING_T, from: { x: -rel[0] * hand, y: RUBBER - rel[1], z: rel[2] }, to: { x: px * s.zone.halfW, z: s.zone.midZ + py * s.zone.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, dec: k.dec, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };
     if (kn) {
       s.pitch.brk = { x: 0.26 * move * gauss(s), z: (k.bz + 0.16 * gauss(s)) * move };
       s.pitch.wob = { n: 4 + 3 * rnd(s), ph: 6.283 * rnd(s), x: 0.085, z: 0.055 };
@@ -384,9 +386,10 @@
     else if (o && Number.isInteger(o.swingTick) && Number.isFinite(o.x) && Number.isFinite(o.y)) {
       s.bat.x = clamp(o.x, -m, m);
       s.bat.y = clamp(o.y, -m, m);
-      s.bat.at = p.t0 + Math.max(1, o.swingTick);
+      // swingTick is the tick of the press, counted from the release
+      s.bat.at = p.t0 + Math.max(1, o.swingTick) + SWING_T;
       // the pitch is in slow motion, so the timing error is judged on the same scale as for a player against the computer
-      s.bat.err = ((s.bat.at - p.t1) * DT * 1000) / FLIGHT_SLOW;
+      s.bat.err = ((s.bat.at - p.tc) * DT * 1000) / FLIGHT_SLOW;
     }
     return resume(s);
   }
@@ -443,7 +446,7 @@
     if (rnd(s) >= want) return;
     const sa = 0.38 + (stat(P, 'stuff') - stat(B, 'contact')) * 0.0017;
     bat.err = gauss(s) * (37 + (deception(P) - stat(B, 'contact')) * 0.13 + p.dec);
-    bat.at = Math.max(s.tick + 1, p.t1 + Math.round(bat.err / (DT * 1000)));
+    bat.at = Math.max(s.tick + 1, p.tc + Math.round(bat.err / (DT * 1000)));
     bat.x = p.px + gauss(s) * sa;
     bat.y = p.py + gauss(s) * sa;
   }
@@ -478,11 +481,15 @@
     return { ev, la, spray, vx: h * Math.sin(spray * rad), vy: h * Math.cos(spray * rad), vz: ev * Math.sin(la * rad) };
   }
 
-  function swing(s, errMs) {
-    s.bat.swung = true;
-    emit(s, 'swing');
-    const hit = contact(s, errMs);
-    if (hit) startPlay(s, hit);
+  // bat.at is the tick the bat meets the ball (or misses it); the swing starts SWING_T ticks before
+  function swing(s) {
+    const bat = s.bat, t = s.tick;
+    if (!bat.swung && bat.at > 0 && t >= bat.at - SWING_T) { bat.swung = true; emit(s, 'swing'); }
+    if (bat.swung && !bat.done && t >= bat.at) {
+      bat.done = true;
+      const hit = contact(s, bat.err);
+      if (hit) startPlay(s, hit);
+    }
   }
 
   // The bat is held out: a near miss goes foul, a square one rolls slowly into the infield.
@@ -560,11 +567,11 @@
     if (s.userBats) {
       aimMove(s.bat, s.ax, BAT_AIM);
       if (c.bunt && !s.bat.swung) s.bat.bunt = !s.bat.bunt;
-      if (s.bat.bunt) { if (t >= p.t1 && !s.bat.swung) { autoAim(s, 0.7); bunt(s); } }
-      else if (c.press && !s.bat.swung) { autoAim(s, 1); swing(s, ((t - p.t1) * DT * 1000) / FLIGHT_SLOW); }
-    } else if (s.bat.bunt) { if (t >= p.t1 && !s.bat.swung) { autoAim(s, 0.7); bunt(s); } }
-    else if (s.bat.at === t) swing(s, s.bat.err);
-    if (s.phase === 'flight' && t >= p.t1 + LATE) called(s);
+      if (!s.bat.bunt && c.press && !s.bat.swung) { autoAim(s, 1); s.bat.at = t + SWING_T; s.bat.err = ((s.bat.at - p.tc) * DT * 1000) / FLIGHT_SLOW; }
+    }
+    if (s.bat.bunt) { if (t >= p.t1 && !s.bat.swung) { autoAim(s, 0.7); s.bat.done = true; bunt(s); } }
+    else swing(s);
+    if (s.phase === 'flight' && t >= p.t1 + LATE && (s.bat.done || !s.bat.swung)) called(s);
   }
 
   // ---- ball in play ----

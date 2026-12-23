@@ -577,27 +577,54 @@ function render(host, W, H, dpr, s, m, o) {
   const bt = s.teams[s.batSide], ft = s.teams[s.fldSide], now = o.now, b = s.ball, pl = s.play;
   // a short shake of the picture when bat meets ball
   const sh = m.fx && now - m.fx.at < 240 ? (1 - (now - m.fx.at) / 240) * 9 : 0, jx = sh * Math.sin(now * 0.09), jy = sh * Math.cos(now * 0.13);
-  let F;
-  shadowFor(pitchView ? 'pitch' : 'field');
-  if (mound) F = aim(E(-4, R.RUBBER + 60, 6), E(0, 0, Z.midZ), Math.min(avail * 19, W * 13), W, H, o.top + avail * 0.36, 2, jx, jy);
-  else if (pitchView) F = aim(E(0, -4.4, 1.62), E(0, 14, 0.95), Math.min(W * 1.9, avail * 1.62), W, H, o.top + avail * 0.4, 0.25, jx, jy);
+  // The camera: where each view wants it (T), eased moves inside a view, and a flight from one view to the next.
+  const dtc = clamp(now - (S.camAt || now), 0, 400), ease = r => 1 - Math.pow(1 - r, dtc / 16.7), dyn = S.dyn || (S.dyn = { push: 0 });
+  const windK = sel0 => (sel0 && sel0.stage === 'windup' ? clamp((frac(s) - sel0.at) / 30, 0, 1) : 0), fl = s.phase === 'flight' && s.pitch ? clamp((frac(s) - s.pitch.t0) / (s.pitch.t1 - s.pitch.t0), 0, 1) : 0;
+  // closing in on the duel: a little through the wind-up, more as the ball comes
+  dyn.push += ((fl ? 0.45 + 0.55 * fl : 0.45 * smooth(windK(s.sel))) - dyn.push) * ease(fl ? 0.3 : 0.1);
+  const sway = [Math.sin(now / 1700) * 0.03, Math.sin(now / 1300) * 0.015], k = dyn.push;
+  let T, bigT = 1, vmode = pitchView ? 'pitch' : 'field';
+  const open = bt.lineup[s.batter] && bt.lineup[s.batter].bats === 'L' ? -1 : 1;
+  if (mound) T = { p: E(-4 + sway[0] * 8, R.RUBBER + 60 - 9 * k, 6 - 1.2 * k + sway[1] * 8), l: E(0, 0, Z.midZ), F: Math.min(avail * 19, W * 13) * (1 + 0.1 * k), cy: o.top + avail * 0.36, near: 2 };
+  else if (pitchView) T = { p: E(sway[0] + open * 0.28 * clamp((W / avail - 0.8) / 0.8, 0, 1), -4.4 + 0.55 * k, 1.5 - 0.1 * k + sway[1]), l: E(0, 14, 0.98), F: Math.min(W * 1.9, avail * 1.62) * (1 + 0.07 * k), cy: o.top + avail * 0.4, near: 0.25 };
   else {
-    // fit fair territory into the free rectangle, then lean a little toward the ball
-    const el = (W / avail > 1.25 ? 36 : 56) * D, dist = 250, tgt = [0, 56], c = S.cam, key = sz + o.top + o.bottom;
+    // fit fair territory into the free rectangle; while the ball is live the camera comes down and in and goes with it
+    const el0 = (W / avail > 1.25 ? 36 : 56) * D, dist0 = 250, tgt = [0, 56], c = S.cam, key = sz + o.top + o.bottom;
     if (!S.fc || S.fc.key !== key) {
-      aim(E(0, tgt[1] - dist * Math.cos(el), dist * Math.sin(el)), E(0, tgt[1], 0), 1000, W, H, H / 2, 5);
+      aim(E(0, tgt[1] - dist0 * Math.cos(el0), dist0 * Math.sin(el0)), E(0, tgt[1], 0), 1000, W, H, H / 2, 5);
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
       for (const p of [E(8, -7, 0), E(-8, -7, 0), ...arc(-Math.PI / 4, Math.PI / 4, 16, 0, 0), ...arc(-0.6, 0.6, 8, 20, 16)]) { p.applyMatrix4(c.matrixWorldInverse); const tx = p.x / -p.z, ty = p.y / -p.z; x0 = Math.min(x0, tx); x1 = Math.max(x1, tx); y0 = Math.min(y0, ty); y1 = Math.max(y1, ty); }
       const f = Math.min((W - 12) / (x1 - x0), (avail - 12) / (y1 - y0));
-      S.fc = { key, F: f, cy: o.top + avail / 2 + (f * (y0 + y1)) / 2, lx: 0, ly: tgt[1], zoom: 1 };
+      S.fc = { key, F: f, cy: o.top + avail / 2 + (f * (y0 + y1)) / 2, lx: 0, ly: tgt[1], lz: 0, zoom: 1, go: 0 };
     }
-    const live = s.phase === 'play' && b.mode !== 'dead', wx = live ? b.x * 0.3 : 0, wy = live ? tgt[1] + (b.y - tgt[1]) * 0.3 : tgt[1], fc = S.fc;
-    fc.lx += (wx - fc.lx) * 0.06; fc.ly += (wy - fc.ly) * 0.06; fc.zoom += ((live ? 1.12 : 1) - fc.zoom) * 0.05;
-    F = aim(E(0, tgt[1] - dist * Math.cos(el), dist * Math.sin(el)), E(fc.lx, fc.ly, 0), fc.F * fc.zoom, W, H, fc.cy, 5, jx, jy);
+    const fc = S.fc, liveBall = s.phase === 'play' && b.mode !== 'dead', hr = !!m.hrAt && now - m.hrAt < 3200, air = liveBall && b.mode === 'hit' && pl && Number.isFinite(pl.tx);
+    // look between the ball and where it comes down, so the fielder going for it is in the picture too
+    const fx = air ? (b.x + pl.tx) / 2 : b.x, fy = air ? (b.y + pl.ty) / 2 : b.y, lean = hr ? 0.85 : 0.55, deep = clamp((Math.hypot(fx, fy) - 35) / 60, 0, 1);
+    // the closer the picture, the further it may wander: never so far that the outside of the bowl comes into it
+    const room = 1 - 1 / fc.zoom, wx = liveBall ? clamp(fx * lean, -70 * room - 4, 70 * room + 4) : 0, wy = liveBall ? Math.max(tgt[1] + (fy - tgt[1]) * lean, 63 / fc.zoom - 7) : tgt[1], a = ease(0.07);
+    fc.lx += (wx - fc.lx) * a; fc.ly += (wy - fc.ly) * a; fc.lz += ((hr ? b.z * 0.45 : 0) - fc.lz) * a;
+    fc.zoom += ((hr ? 1.6 : liveBall ? 1.22 + 0.2 * deep : 1) - fc.zoom) * ease(0.05); fc.go += ((liveBall ? 1 : 0) - fc.go) * ease(0.05);
+    const el = el0, dist = dist0 - 70 * fc.go, look = E(fc.lx, fc.ly, fc.lz);
+    T = { p: E(fc.lx * 0.8, fc.ly - dist * Math.cos(el), dist * Math.sin(el)), l: look, F: ((fc.F * dist) / dist0) * fc.zoom, cy: fc.cy, near: 5 };
+    bigT = clamp(3600 / T.F, 2.8, 5);
   }
+  // from one view to the next the camera flies instead of cutting (unless the picture has been away for a while)
+  const vk = mound ? 'mound' : o.view, cv = S.cv;
+  // (not to or from the centre-field camera: that would be a trip across the whole park with the ball already in play)
+  if (cv && cv.key !== vk) S.tr = dtc > 0 && dtc < 400 && !(s.auto && s.fast) && vk !== 'mound' && cv.key !== 'mound' ? { at: now, ms: vk === 'field' ? 850 : 600, p: cv.p.clone(), l: cv.l.clone(), F: cv.F, cy: cv.cy, near: cv.near, big: cv.big, mode: S.mode } : null;
+  let big = bigT;
+  if (S.tr) {
+    const tr = S.tr, u = smooth(clamp((now - tr.at) / tr.ms, 0, 1)), lg = (x, y) => Math.exp(Math.log(x) + (Math.log(y) - Math.log(x)) * u);
+    if (u >= 1) S.tr = null;
+    else {
+      if (u < 0.45) vmode = tr.mode; T = { p: tr.p.clone().lerp(T.p, u), l: tr.l.clone().lerp(T.l, u), F: lg(tr.F, T.F), cy: tr.cy + (T.cy - tr.cy) * u, near: lg(tr.near, T.near) }; big = tr.big + (bigT - tr.big) * (bigT > tr.big ? u * u * u : 1 - (1 - u) ** 3); }
+  }
+  shadowFor(vmode);
+  S.cv = { key: vk, p: T.p, l: T.l, F: T.F, cy: T.cy, near: T.near, big }; S.camAt = now;
+  const F = aim(T.p, T.l, T.F, W, H, T.cy, T.near, jx, jy);
   // people
   const road = alike(s.teams.home, s.teams.away);
-  const big = pitchView ? 1 : clamp(3600 / F, 2.8, 5), figs = S.figs;
+  const figs = S.figs;
   let n = 0;
   for (const f of figs) f.root.visible = false;
   const put = (key, team, side, who, x, y, face, p, opt) => {
