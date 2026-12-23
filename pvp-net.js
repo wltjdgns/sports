@@ -1,6 +1,6 @@
 // Friend-match rooms in the realtime database: baseball-rooms/{code} = { meta { host, innings, seed, status }, players { uid:
 // { name, side, team (JSON text), online } }, log { 0: cmd, 1: cmd, ... } }. The log is the match: numbered commands, each
-// slot written once by whoever gets there first.
+// slot written once by whoever gets there first. chat { pushId: { name, text, at } } beside it.
 const BBNet = (() => {
   const ROOT = 'baseball-rooms', CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const ready = () => typeof FIREBASE_READY !== 'undefined' && FIREBASE_READY && typeof firebase.database === 'function';
@@ -62,5 +62,13 @@ const BBNet = (() => {
       close() { log.off('child_added', on); },
     };
   }
-  return { ready, create, join, watch, start, leave, line };
+  // room chat: say(name, text), on(f({ name, text })) -> stop. The last few lines are replayed to whoever starts listening.
+  function chat(id) {
+    const r = ref(id + '/chat');
+    return {
+      say(name, text) { const t = String(text || '').trim().slice(0, 80); if (t) r.push({ name: String(name || '선수').slice(0, 12), text: t, at: firebase.database.ServerValue.TIMESTAMP }).catch(e => console.error('채팅 전송 실패:', e)); },
+      on(f) { const q = r.limitToLast(12), h = q.on('child_added', s => { const v = s.val(); if (v && typeof v.text === 'string') f({ key: s.key, name: String(v.name || ''), text: v.text }); }); return () => q.off('child_added', h); },
+    };
+  }
+  return { ready, create, join, watch, start, leave, line, chat };
 })();

@@ -96,7 +96,7 @@ function BS_Pvp({ club, user, onBack, onPlay }) {
       if (r.meta.status === 'play' && ps.length === 2 && !started.current && me && r.players[me.uid]) {
         started.current = true;
         const by = side => JSON.parse(ps.find(([, p]) => p.side === side)[1].team);
-        onPlay({ roomId, host: r.meta.host === me.uid, home: by('home'), away: by('away'), innings: r.meta.innings, seed: r.meta.seed, userSide: r.players[me.uid].side, net: BBNet.line(roomId) });
+        onPlay({ roomId, host: r.meta.host === me.uid, home: by('home'), away: by('away'), innings: r.meta.innings, seed: r.meta.seed, userSide: r.players[me.uid].side, net: BBNet.line(roomId), name: me.name });
       }
     });
     return stop;
@@ -145,6 +145,7 @@ function BS_Pvp({ club, user, onBack, onPlay }) {
         {host
           ? <BS_Button data-action="pvp-start" disabled={ps.length < 2} onClick={() => BBNet.start(roomId).catch(e => setError(e.message))} style={{ minHeight: 54, fontSize: 18 }}>{ps.length < 2 ? '친구를 기다리는 중' : '경기 시작'}</BS_Button>
           : <p style={{ ...BS_note, textAlign: 'center' }}>방장이 시작하기를 기다리는 중</p>}
+        <div style={{ ...BS_card, padding: 14 }}><BM_Chat roomId={roomId} name={me.name} style={{ alignItems: 'stretch' }} /></div>
         {error && <p data-error style={{ ...BS_note, color: 'var(--danger)' }}>{error}</p>}
       </BS_Page>
     );

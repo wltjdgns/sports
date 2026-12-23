@@ -439,6 +439,36 @@ function BM_Final({ sum, teams, onOk }) {
   );
 }
 
+// Room chat for friend matches and the waiting room. New lines show for a few seconds; the button opens the list and the box.
+// dark: on top of the game picture (otherwise it sits in a page as a card).
+function BM_Chat({ roomId, name, dark, style }) {
+  const [lines, setLines] = React.useState([]);
+  const [open, setOpen] = React.useState(!dark);
+  const [text, setText] = React.useState('');
+  const [, tick] = React.useState(0);
+  const chat = React.useMemo(() => BBNet.chat(roomId), [roomId]);
+  React.useEffect(() => chat.on(m => { setLines(l => (l.some(x => x.key === m.key) ? l : [...l, { ...m, got: Date.now() }].slice(-12))); setTimeout(() => tick(n => n + 1), 7100); }), [chat]);
+  const send = () => { chat.say(name, text); setText(''); };
+  const shown = open ? lines : lines.filter(m => Date.now() - m.got < 7000).slice(-3);
+  const ink = dark ? '#f2f5f9' : 'var(--ink)', pane = dark ? 'rgba(12,20,32,0.82)' : 'var(--paper-warm)', edge = dark ? 'rgba(255,255,255,0.22)' : 'var(--hairline)';
+  return (
+    <div data-chat style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start', fontFamily: 'system-ui, sans-serif', pointerEvents: 'none', ...style }}>
+      {dark && <button data-chat-toggle onClick={() => setOpen(v => !v)} style={{ pointerEvents: 'auto', minHeight: 36, padding: '4px 12px', borderRadius: 10, border: `1.5px solid ${edge}`, background: pane, color: ink, fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>{open ? '채팅 닫기' : '채팅'}</button>}
+      {shown.length > 0 && (
+        <div data-bb-scroll style={{ pointerEvents: open ? 'auto' : 'none', maxHeight: 150, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 3, width: '100%' }}>
+          {shown.map(m => <div key={m.key} style={{ padding: '3px 9px', borderRadius: 8, background: pane, color: ink, fontSize: 14, lineHeight: 1.35, wordBreak: 'break-word', alignSelf: 'flex-start', maxWidth: '100%' }}><b style={{ opacity: 0.75 }}>{m.name}</b> {m.text}</div>)}
+        </div>
+      )}
+      {open && (
+        <div style={{ pointerEvents: 'auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 64px', gap: 6, width: '100%' }}>
+          <input data-chat-input value={text} maxLength={80} placeholder="메시지" autoComplete="off" onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') send(); }} style={{ minHeight: 40, padding: '6px 10px', borderRadius: 10, border: `1.5px solid ${edge}`, background: dark ? 'rgba(12,20,32,0.9)' : 'var(--paper)', color: ink, fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box', minWidth: 0, userSelect: 'text', WebkitUserSelect: 'text' }} />
+          <button data-chat-send onClick={send} style={{ minHeight: 40, borderRadius: 10, border: `1.5px solid ${edge}`, background: pane, color: ink, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>보내기</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function BBMatch(props) {
   const rootRef = React.useRef(null), canvasRef = React.useRef(null), glRef = React.useRef(null), scoreRef = React.useRef(null), gRef = React.useRef(null), doneRef = React.useRef(false);
   if (!gRef.current) BBMatch.last = gRef.current = BM_newGame(props);
@@ -559,6 +589,7 @@ function BBMatch(props) {
         </div>
       ) : <BM_Controls G={G} h={h} touch={touch} />)}
       {h.note && !h.final && <div style={{ ...wide, top: (scoreRef.current ? scoreRef.current.offsetHeight : 90) + 6 }}><span data-bm="note" style={{ padding: '4px 12px', borderRadius: 10, background: 'rgba(12,20,32,0.82)', color: BM_UI.ink, fontFamily: BM_UI.font, fontSize: 13, fontWeight: 800 }}>{h.note}</span></div>}
+      {h.pvp && props.roomId && !h.final && <BM_Chat roomId={props.roomId} name={props.name} dark style={{ position: 'absolute', left: 10, top: (scoreRef.current ? scoreRef.current.offsetHeight : 90) + 40, width: 'min(300px, 62vw)' }} />}
       {h.taken && !h.final && <div style={{ ...wide, top: (scoreRef.current ? scoreRef.current.offsetHeight : 90) + 6 }}><span style={{ padding: '3px 10px', borderRadius: 10, background: 'rgba(255,216,77,0.9)', color: '#1b2430', fontFamily: BM_UI.font, fontSize: 12, fontWeight: 800 }}>승부처 직접 조작 중</span></div>}
       {h.keyCard && !h.final && (
         <div data-bm="key-card" style={BM_shade}>
@@ -579,4 +610,4 @@ function BBMatch(props) {
   );
 }
 
-Object.assign(window, { BBMatch });
+Object.assign(window, { BBMatch, BM_Chat });

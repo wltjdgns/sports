@@ -140,7 +140,7 @@ function App({ start }) {
     const Match = window.BBMatch || BS_MatchPlaceholder;
     content = (
       <Match key={match.key} home={match.home} away={match.away} innings={match.innings} userSide={match.userSide} seed={match.seed}
-        assist={match.assist} control={match.control} net={match.net} onFinish={summary => finishMatch(match, summary)} onExit={exitMatch} />
+        assist={match.assist} control={match.control} net={match.net} roomId={match.roomId} name={match.name} onFinish={summary => finishMatch(match, summary)} onExit={exitMatch} />
     );
   } else if (screen === 'result' && result) {
     content = <BS_Result club={club} result={result} store={store} onHome={() => setScreen('home')} onNextSeason={nextSeason} />;
