@@ -378,8 +378,18 @@ const vary = (keys, ch) => keys.map((k, i) => [k[0], ch[i] ? { ...k[1], ...ch[i]
 const PITCHES = [PITCH,
   // sidearm: the arm stays level with the shoulders all the way round, the trunk upright and turning rather than bending
   vary(PITCH, { 3: { aR: [-0.96, -0.05, -0.28], bR: [-0.7, 0.45, -0.55] }, 4: { sp: [-8, -12, 4], aR: [-0.97, 0, -0.25], bR: [-0.3, 0.05, -0.95] }, 5: { sp: [14, 22, 4], hd: [-12, -20, -4], aR: [-0.92, 0.12, 0.36], bR: [-0.8, 0.1, 0.59], kL: 40 }, 6: { sp: [36, 44, 4], aR: [0.35, -0.25, 0.9], bR: [0.7, -0.2, 0.68] } }),
-  // submarine: bent well over and tipped to the arm side, the hand passing near the knee and finishing up and forward
-  vary(PITCH, { 3: { sp: [8, -26, 15], aR: [-0.9, -0.35, -0.25], bR: [-0.7, 0.1, -0.7] }, 4: { sp: [22, -10, 25], aR: [-0.85, -0.45, -0.25], bR: [-0.5, -0.5, -0.7] }, 5: { sp: [44, 20, 30], hd: [-40, -20, -24], aR: [-0.8, -0.5, 0.33], bR: [-0.68, -0.52, 0.52], kL: 50 }, 6: { sp: [54, 40, 10], aR: [0.2, -0.2, 0.95], bR: [0.4, 0.1, 0.9] } }),
+  // submarine: he folds over the back leg as the hands break, the arm swings up behind him at foot strike, then the whole
+  // trunk goes down flat and to the arm side on a deep front knee while the hand sweeps past just above the dirt, and
+  // the arm whips up in front as the back leg swings wide around
+  vary(PITCH, {
+    1: { sp: [10, -6, 4], hd: [-6, 92, 0] },
+    2: { fw: 0.3, sp: [34, -6, 10], hd: [-24, 80, 0], aL: [0.7, -0.5, 0.5], bL: [0.85, -0.3, 0.42], aR: [-0.3, -0.9, -0.3], bR: [-0.35, -0.85, -0.4], hL: leg(0.72, -0.6, 0.34), kL: 50, hR: leg(-0.2, -0.9, 0.36), kR: 72 },
+    3: { fw: 1.1, tw: -55, sp: [40, -28, 30], hd: [-30, 70, -10], aL: [0.9, -0.2, 0.38], bL: [0.6, -0.5, 0.62], aR: [-0.75, 0.35, -0.56], bR: [-0.6, 0.6, -0.53], hL: leg(0.8, -0.45, 0.4), kL: 60, hR: leg(-0.75, -0.6, -0.25), kR: 30 },
+    4: { fw: 1.3, tw: -5, sp: [55, -8, 40], hd: [-46, 4, -30], aL: [0.4, -0.85, 0.3], bL: [-0.2, 0.5, 0.84], aR: [-0.6, -0.75, -0.28], bR: [-0.45, -0.82, -0.35], hL: leg(0.12, -0.6, 0.79), kL: 82, hR: leg(-0.15, -0.7, -0.7), kR: 96 },
+    5: { fw: 1.4, tw: 15, sp: [66, 26, 20], hd: [-58, -24, -16], aL: [0.36, -0.86, 0.36], bL: [-0.2, 0.6, 0.78], aR: [-0.66, -0.1, 0.74], bR: [-0.54, -0.05, 0.84], hL: leg(0.08, -0.58, 0.81), kL: 100, hR: leg(-0.25, -0.6, -0.76), kR: 90 },
+    6: { fw: 1.45, tw: 40, sp: [45, 48, 10], hd: [-36, -40, 0], aL: [0.32, -0.85, -0.3], bL: [0, 0.62, 0.78], aR: [0.1, 0.2, 0.97], bR: [0.35, 0.5, 0.8], hL: leg(0.05, -0.72, 0.69), kL: 52, hR: leg(-0.8, -0.35, -0.5), kR: 72 },
+    7: { fw: 1.45, tw: 70, sp: [30, 30, 0], hd: [-20, -70, 0], aR: [-0.1, -0.7, 0.7], bR: [0.3, -0.1, 0.95], hL: leg(0.16, -0.84, 0.52), kL: 40, hR: leg(-0.5, -0.78, 0.38), kR: 40 },
+  }),
   // high kick: hands overhead and the knee to the chest, the leg swung out high, a longer stride, the arm coming
   // straight over the top with the trunk tipped hard to the glove side, and the back leg flying up after it
   vary(PITCH, {
