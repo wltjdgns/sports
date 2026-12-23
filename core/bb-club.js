@@ -140,6 +140,41 @@
     const base = Math.min(38 + 2 * int(tier, 0, 99, 0), 91);
     return { id, name: place + ' ' + nick, short: shortOf(place), color, color2, icon: ICONS[mix(seed, 'icon') % ICONS.length], ...makePlayers(rnd, id, base) };
   }
+  // Event teams for friend matches: every player's own stats are exactly the tier. Only looks, hands and the pitch
+  // list can be changed, and those changes (saved = { playerId: { bats, throws, height, build, batForm, pitchForm, pitches } })
+  // are applied on top of the same generated roster every time.
+  const EVENT_TIERS = [50, 80, 120];
+  const EVENT_LOOK = { 50: ['#1e8449', 'mushroom'], 80: ['#1f6feb', 'dolphin'], 120: ['#c0392b', 'dragon'] };
+  const pitchList = (list) => ['fast', ...ALL_PITCHES.slice(1).filter((x) => Array.isArray(list) && list.includes(x))];
+  function eventTeam(tier, saved) {
+    const t = EVENT_TIERS.includes(tier) ? tier : EVENT_TIERS[0], id = 'ev' + t, sv = isObj(saved) ? saved : {};
+    const team = { id, name: '이벤트 ' + t, short: 'E' + t, color: EVENT_LOOK[t][0], color2: '#ffffff', icon: EVENT_LOOK[t][1], ...makePlayers(prng(mix(t, 'event')), id, 50) };
+    for (const p of [...team.lineup, ...team.pitchers]) {
+      (p.pos === 'P' ? PITCH_STATS : BAT_STATS).forEach((s) => { p[s] = t; });
+      const o = sv[p.id];
+      if (!isObj(o)) continue;
+      if (o.bats === 'L' || o.bats === 'R') p.bats = o.bats;
+      if (p.pos === 'P' && (o.throws === 'L' || o.throws === 'R')) p.throws = o.throws;
+      withLook(p, { ...p, ...o });
+      if (p.pos === 'P' && pitchList(o.pitches).length >= 2) p.pitches = pitchList(o.pitches);
+    }
+    return team;
+  }
+  const eventLook = (team) => Object.fromEntries([...team.lineup, ...team.pitchers].map((p) => [p.id, { bats: p.bats, throws: p.throws, height: p.height, build: p.build, batForm: p.batForm, pitchForm: p.pitchForm, pitches: p.pitches.slice() }]));
+  // Free choice of pitches (event teams): the fastball stays and there must be one more.
+  function setPitches(team, playerId, list) {
+    const p = findPlayer(team, playerId), next = pitchList(list);
+    if (!p || p.pos !== 'P' || next.length < 2) return false;
+    p.pitches = next;
+    return true;
+  }
+  function setThrows(team, playerId, hand) {
+    const p = findPlayer(team, playerId);
+    if (!p || p.pos !== 'P' || (hand !== 'L' && hand !== 'R')) return false;
+    p.throws = hand;
+    return true;
+  }
+
   function aiTeam(seed, tier) {
     const rnd = prng(mix(seed, 'name'));
     return buildAi(seed, tier, 't' + (seed >>> 0), pick(rnd, PLACES), pick(rnd, NICKS));
@@ -470,7 +505,7 @@
   const api = {
     MAX_STAT, VERSION, POSITIONS, BAT_STATS, PITCH_STATS, PITCH_TYPES, SURNAMES, GIVEN, GAME_DAYS, COIN_VALUE, RANK_BONUS, REWARD,
     newClub, aiTeam, isBlockedName, findPlayer, upgradableStats, upgradeCost, upgrade, EXTRA_PITCHES, ALL_PITCHES, learnablePitches, pitchCost, learnPitch, cheat,
-    rename, setNumber, setBats, setLook, MIN_HEIGHT, MAX_HEIGHT, setClubName, setColors, setIcon, ICONS, swapLineup, setStarter, setSettings,
+    rename, setNumber, setBats, setLook, MIN_HEIGHT, MAX_HEIGHT, setClubName, setColors, setIcon, ICONS, EVENT_TIERS, eventTeam, eventLook, setPitches, setThrows, swapLineup, setStarter, setSettings,
     addCoins, reward, nextGame, playDay, standings, seasonResult, startNextSeason, serialize, deserialize,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

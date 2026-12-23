@@ -498,13 +498,13 @@ function BS_Home({ club, account, go, onStart, onNextSeason }) {
               </button>
             ))}
           </div>
-          <div data-pvp aria-disabled="true" style={{ ...BS_card, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, borderStyle: 'dashed', background: 'transparent' }}>
-            <div style={{ flex: 1, minWidth: 0, opacity: 0.6 }}>
+          <button data-pvp data-go="pvp" onClick={() => go('pvp')} style={{ ...BS_card, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', fontFamily: 'inherit', color: 'var(--ink)', textAlign: 'left', width: '100%' }}>
+            <span style={{ flex: 1, minWidth: 0 }}>
               <span style={{ display: 'block', fontSize: 17, fontWeight: 800 }}>친구 대결</span>
-              <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-mute)', marginTop: 3 }}>PvP, 1~3이닝</span>
-            </div>
-            <span style={{ ...BS_pill, color: 'var(--ink-mute)', background: 'transparent' }}>준비 중</span>
-          </div>
+              <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-mute)', marginTop: 3 }}>내 구단이나 이벤트 팀으로, 1~3이닝</span>
+            </span>
+            <span style={{ ...BS_pill, color: 'var(--accent)', background: 'transparent' }}>PvP</span>
+          </button>
         </div>
       </div>
 

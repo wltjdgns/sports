@@ -42,7 +42,79 @@ function BM_say(G, e) {
   }
 }
 
+// ---- PvP ----
+// Both players run the same engine and feed it the same numbered commands (props.net carries them): the side in the field
+// sends each pitch, the side at bat answers it. Fielding and running are the engine's. What is drawn is a view on top of
+// the engine state, so nothing the screen needs ever changes the state the two players share.
+function BM_pvpView(G, base) {
+  const P = G.pvp, v = Object.create(base);
+  v.userBats = base.batSide === P.side; v.userFields = base.fldSide === P.side; v.auto = false; v.user = P.side;
+  if (P.pv && base.sel && base.wait === 'pitch') v.sel = { ...base.sel, type: P.pv.type, x: P.pv.x, y: P.pv.y, gauge: P.pv.gauge, stage: P.pv.stage === 'choose' ? 'choose' : 'gauge' };
+  if (P.prev && P.swung && base.bat) v.bat = { ...base.bat, swung: true };
+  return v;
+}
+function BM_pvpStep(G, dt, now) {
+  const P = G.pvp, R = BBRules, real = P.real;
+  // commands that have arrived, strictly in order
+  while (real.wait && P.log[P.applied]) {
+    const c = P.log[P.applied];
+    if (c.kind !== real.wait) { P.broken = true; break; }
+    if (c.kind === 'pitch') R.pitchCommand(real, c.data || null); else R.batCommand(real, c.data || null);
+    P.applied++; P.sent = false; P.pv = null;
+    if (c.kind === 'bat' && P.prev) {
+      // I have already watched this pitch on my copy: bring the real game up to the same moment
+      if (P.evAt != null) G.evId = P.evAt;
+      const keep = G.model.swingAt, target = P.prev.tick;
+      P.prev = null; P.swung = false;
+      while (real.tick < target && !real.wait && real.phase !== 'final') { R.step(real, null, R.DT_MS); G.s = BM_pvpView(G, real); BM_events(G, now); }
+      if (keep != null) G.model.swingAt = keep;
+    }
+  }
+  if (real.wait !== P.lastWait) { P.lastWait = real.wait; P.waitAt = now; }
+  const mine = real.wait === 'pitch' ? real.fldSide === P.side : real.wait === 'bat' ? real.batSide === P.side : false;
+  if (!real.wait) R.step(real, null, dt);
+  else if (mine && real.wait === 'pitch') {
+    const pit = real.teams[real.fldSide].pitchers[real.mound[real.fldSide]], pv = P.pv || (P.pv = { type: real.sel.type, x: 0, y: 0, stage: 'choose', gauge: 0, at: now });
+    const inp = BM_input(G), m = R.ZONE.aimMax, cl = v => Math.max(-m, Math.min(m, v));
+    if (pv.stage === 'choose') {
+      if (G.cmd.pitch && pit.pitches.includes(G.cmd.pitch)) pv.type = G.cmd.pitch;
+      if (inp.aim) { pv.x = cl(inp.aim.x); pv.y = cl(inp.aim.y); } else { pv.x = cl(pv.x + (inp.dx * 3 * dt) / 1000); pv.y = cl(pv.y + (inp.dy * 3 * dt) / 1000); }
+      if (G.cmd.press) { pv.stage = 'gauge'; pv.at = now; }
+    } else if (pv.stage === 'gauge') {
+      const ph = (((now - pv.at) / R.DT_MS) * 0.04) % 2;
+      pv.gauge = ph < 1 ? ph : 2 - ph;
+      if (G.cmd.press) { pv.stage = 'sent'; P.sent = true; P.net.send(P.applied, { kind: 'pitch', data: { type: pv.type, x: pv.x, y: pv.y, gauge: Math.min(1, Math.abs(pv.gauge - real.sel.sweet) * 2) } }); }
+    }
+  } else if (mine && real.wait === 'bat') {
+    // watch the pitch on a copy and swing there; the answer goes out as the tick of the swing
+    if (!P.prev) { P.prev = R.restore(R.snapshot(real)); R.batCommand(P.prev, null); P.evAt = null; P.swung = false; }
+    const C = P.prev;
+    if (!P.sent && G.cmd.press && C.pitch && C.phase === 'flight') {
+      const st = k => (Number.isFinite(k) ? k : 50), pit = real.teams[real.fldSide].pitchers[real.mound[real.fldSide]], bat = real.teams[real.batSide].lineup[real.batter];
+      const sa = 0.38 + (st(pit.stuff) - st(bat.contact)) * 0.0017, g = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 0.87, lim = v => Math.max(-1.15, Math.min(1.15, v));
+      P.sent = P.swung = true; P.evAt = G.evId; G.model.swingAt = now;
+      P.net.send(P.applied, { kind: 'bat', data: { swingTick: Math.max(1, C.tick - C.pitch.t0), x: lim(C.pitch.px) + g() * sa, y: lim(C.pitch.py) + g() * sa } });
+    }
+    R.step(C, null, dt);
+    if (!P.sent && C.phase !== 'flight') { P.sent = true; P.net.send(P.applied, { kind: 'bat', data: null }); }
+  } else if (real.wait && !P.sent && now - P.waitAt > 45000) {
+    // the other player has gone quiet: put the default in for them (a fastball down the middle / no swing)
+    P.sent = true; P.net.send(P.applied, { kind: real.wait, data: null });
+  }
+  G.cmd = {};
+  G.s = BM_pvpView(G, P.prev || real);
+  if (!(P.prev && P.swung)) BM_events(G, now);
+}
+
 function BM_newGame(p) {
+  if (p.control === 'pvp') {
+    const s = BBRules.create({ home: p.home, away: p.away, innings: p.innings, userSide: p.userSide, seed: p.seed, mode: 'pvp' });
+    const G = { s, mode: 'direct', taken: false, fastPref: false, skip: false, keys: {}, stick: { dx: 0, dy: 0 }, aim: null, cmd: {}, evId: 0, msg: '', msgTick: -1, toast: null, pitchInfo: '', keyCard: null, lastRole: 'watch', hrTick: -1, model: BD_model() };
+    G.pvp = { net: p.net, side: p.userSide === 'away' ? 'away' : 'home', real: s, log: [], applied: 0, sent: false, pv: null, prev: null, swung: false, evAt: null, lastWait: null, waitAt: 0, broken: false };
+    p.net.onCommand((n, c) => { G.pvp.log[n] = c; });
+    G.s = BM_pvpView(G, s);
+    return G;
+  }
   const mode = p.control === 'sim' || p.control === 'intervene' ? p.control : 'direct';
   const s = BBRules.create({ home: p.home, away: p.away, innings: p.innings, userSide: p.userSide, seed: p.seed, assist: p.assist, auto: mode !== 'direct' });
   const G = { s, mode, taken: false, fastPref: mode !== 'direct', skip: false, keys: {}, stick: { dx: 0, dy: 0 }, aim: null, cmd: {}, evId: 0, msg: '', msgTick: -1, toast: null, pitchInfo: '', keyCard: null, lastRole: 'watch', hrTick: -1, model: BD_model() };
@@ -84,6 +156,7 @@ function BM_role(G) {
   const s = G.s;
   let r = 'watch';
   if (s.phase === 'final') r = 'final';
+  else if (G.pvp && s.phase === 'play') r = 'watch';
   else if (s.phase === 'dead') r = G.lastRole;
   else if (s.userBats) r = s.phase === 'play' ? 'run' : 'bat';
   else if (s.userFields) r = s.phase === 'play' ? 'field' : s.phase === 'pitch' ? 'pitch' : 'wait';
@@ -110,6 +183,7 @@ function BM_hud(G, now) {
   const bl = s.box && s.box[s.batSide].bat[s.batter], pl = s.box && s.box[s.fldSide].pit[s.mound[s.fldSide]];
   const free = b => !s.runners.some(r => r.from === b), choosing = s.phase === 'pitch' && s.sel && s.sel.stage !== 'windup';
   return {
+    pvp: !!G.pvp, note: G.pvp ? (G.pvp.broken ? '상대와 경기 내용이 어긋났습니다' : s.wait && !s[s.wait === 'pitch' ? 'userFields' : 'userBats'] ? (s.wait === 'pitch' ? '상대가 공을 고르는 중' : '상대 타격을 기다리는 중') : G.pvp.pv && G.pvp.pv.stage === 'sent' ? '보내는 중' : '') : '',
     role, view: BM_view(G), final: s.phase === 'final', inning: s.inning, top: s.top, outs: s.outs, balls: s.balls, strikes: s.strikes,
     home: s.score.home, away: s.score.away, bases: s.bases.map(b => b != null), batSide: s.batSide,
     batter: `${s.batter + 1}번 ${B.name}`, batLine: bl ? `${bl.ab}타수 ${bl.h}안타` : '', pitcher: P.name,
@@ -117,9 +191,9 @@ function BM_hud(G, now) {
     stage: s.sel ? s.sel.stage : '', selType: s.sel ? s.sel.type : '', pitches: P.pitches || [], auto: s.auto, fast: G.fastPref, mode: G.mode, taken: G.taken,
     aField: s.assist.field, aRun: s.assist.run, msg: G.msg, pitchInfo: G.pitchInfo, toast: G.toast && now < G.toast.until ? G.toast.text : '', keyCard: G.keyCard,
     runners: role === 'run' ? s.runners.filter(r => !r.out && !r.scored).map(r => r.from) : [],
-    bunt: !!(s.bat && s.bat.bunt), canSteal: role === 'bat' && choosing && s.runners.some(r => r.from < 3 && r.from > 0 && free(r.from + 1)), stealing: s.runners.some(r => r.steal),
+    bunt: !!(s.bat && s.bat.bunt), canSteal: !G.pvp && role === 'bat' && choosing && s.runners.some(r => r.from < 3 && r.from > 0 && free(r.from + 1)), stealing: s.runners.some(r => r.steal),
     canThrow: role === 'field' && !!s.prompt,
-    relief: s.fldSide === s.user && (s.phase === 'dead' || choosing) ? s.teams[s.user].pitchers.map((p, i) => ({ id: p.id, name: p.name, i })).filter(p => !s.used[s.user].includes(p.i)) : null,
+    relief: !G.pvp && s.fldSide === s.user && (s.phase === 'dead' || choosing) ? s.teams[s.user].pitchers.map((p, i) => ({ id: p.id, name: p.name, i })).filter(p => !s.used[s.user].includes(p.i)) : null,
   };
 }
 
@@ -221,7 +295,7 @@ function BM_Controls({ G, h, touch }) {
       {hint('Space: 스윙 · V: 번트 · R: 도루')}
       <div style={{ ...right, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
         {(h.canSteal || h.stealing) && <BM_Btn id="steal" label={h.stealing ? '도루 준비' : '도루'} disabled={h.stealing} onPress={() => cmd({ steal: true })} />}
-        <BM_Btn id="bunt" label={h.bunt ? '번트 풀기' : '번트'} tone={h.bunt ? 'gold' : null} onPress={() => cmd({ bunt: true })} />
+        {!h.pvp && <BM_Btn id="bunt" label={h.bunt ? '번트 풀기' : '번트'} tone={h.bunt ? 'gold' : null} onPress={() => cmd({ bunt: true })} />}
         <BM_Btn id="swing" label="스윙" round tone="gold" onPress={() => cmd({ press: true })} style={{ width: 104, height: 104, fontSize: 22 }} />
       </div>
     </React.Fragment>
@@ -290,6 +364,7 @@ function BM_Menu({ G, h, onClose, onQuit, refresh }) {
     <div data-bm="menu-panel" style={BM_shade}>
       <div data-bb-scroll style={{ ...BM_panel, width: 'min(420px, 100%)', maxHeight: '100%', overflowY: 'auto', touchAction: 'pan-y', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontSize: 18, fontWeight: 800 }}>경기 메뉴</div>
+        {!h.pvp && (<>
         <div style={{ fontSize: 12, color: BM_UI.mute, fontWeight: 700 }}>조작</div>
         <div style={{ display: 'flex', gap: 6 }}>
           {modes.map(([m, t]) => <button key={m} data-bm={'mode-' + m} aria-pressed={h.mode === m} onClick={() => { BM_setMode(G, m); refresh(); }} style={{ ...(h.mode === m ? BM_primary : BM_plain), flex: 1, padding: '8px 4px', fontSize: 14 }}>{t}</button>)}
@@ -303,6 +378,8 @@ function BM_Menu({ G, h, onClose, onQuit, refresh }) {
             {h.relief.map(p => <button key={p.i} data-bm={'relief-' + p.i} onClick={() => { BBRules.changePitcher(G.s, p.id); refresh(); }} style={{ ...BM_plain, flex: '1 1 120px' }}>{p.name}</button>)}
           </div>
         ) : <div style={{ fontSize: 13, color: BM_UI.mute }}>{h.relief ? '남은 투수가 없습니다.' : '우리 팀 수비 중, 투구 전에만 바꿀 수 있습니다.'}</div>}
+        </>)}
+        {h.pvp && <div style={{ fontSize: 13, color: BM_UI.mute }}>친구 대결은 멈추지 않습니다. 나가면 경기가 끝납니다.</div>}
         <button data-bm="resume" onClick={onClose} style={{ ...BM_primary, marginTop: 6 }}>계속하기</button>
         {ask ? (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -390,7 +467,8 @@ function BBMatch(props) {
       const s = G.s, dt = Math.min(100, now - last);
       last = now;
       // nothing moves under the menu, a key-moment card, the final screen or a hidden tab
-      if (!menuRef.current && !G.keyCard && !document.hidden && s.phase !== 'final') {
+      if (G.pvp) { if (G.pvp.real.phase !== 'final') BM_pvpStep(G, dt, now); }
+      else if (!menuRef.current && !G.keyCard && !document.hidden && s.phase !== 'final') {
         if (s.auto && s.fast) {
           for (let n = G.skip ? 400000 : BM_FAST_TICKS; n > 0 && s.phase !== 'final' && !G.keyCard && s.auto; n--) { BBRules.step(s, null, BBRules.DT_MS); BM_events(G, now); }
         } else {
@@ -404,7 +482,7 @@ function BBMatch(props) {
       if (sig !== sigRef.current) { sigRef.current = sig; setH(hud); }
       if (!W || !H) return;
       const top = scoreRef.current ? scoreRef.current.offsetHeight : 0, bottom = touchRef.current && H > W ? 204 : 12;
-      BD_draw(ctx, W, H, dpr, s, G.model, { view: hud.view, top, bottom, now, user: !s.auto, host: glRef.current });
+      BD_draw(ctx, W, H, dpr, G.s, G.model, { view: hud.view, top, bottom, now, user: !s.auto, host: glRef.current });
     };
     const ro = new ResizeObserver(fit);
     ro.observe(root);
@@ -480,6 +558,7 @@ function BBMatch(props) {
           <BM_Btn id="take" label="직접 하기" tone="gold" onPress={() => BM_setMode(G, 'direct')} />
         </div>
       ) : <BM_Controls G={G} h={h} touch={touch} />)}
+      {h.note && !h.final && <div style={{ ...wide, top: (scoreRef.current ? scoreRef.current.offsetHeight : 90) + 6 }}><span data-bm="note" style={{ padding: '4px 12px', borderRadius: 10, background: 'rgba(12,20,32,0.82)', color: BM_UI.ink, fontFamily: BM_UI.font, fontSize: 13, fontWeight: 800 }}>{h.note}</span></div>}
       {h.taken && !h.final && <div style={{ ...wide, top: (scoreRef.current ? scoreRef.current.offsetHeight : 90) + 6 }}><span style={{ padding: '3px 10px', borderRadius: 10, background: 'rgba(255,216,77,0.9)', color: '#1b2430', fontFamily: BM_UI.font, fontSize: 12, fontWeight: 800 }}>승부처 직접 조작 중</span></div>}
       {h.keyCard && !h.final && (
         <div data-bm="key-card" style={BM_shade}>

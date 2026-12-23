@@ -2,6 +2,7 @@ const firebaseConfig = {
   apiKey: "AIzaSyCxi4KjOT23jBU1365MMFT5HdeI2OOKgZs",
   authDomain: "appletjdgns.firebaseapp.com",
   projectId: "appletjdgns",
+  databaseURL: "https://appletjdgns-default-rtdb.firebaseio.com",
   storageBucket: "appletjdgns.firebasestorage.app",
   messagingSenderId: "1091859124353",
   appId: "1:1091859124353:web:db8b3cd581a6c778e53d80"

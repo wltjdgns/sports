@@ -5,7 +5,7 @@ function App({ start }) {
   const [match, setMatch] = React.useState(null);
   const [result, setResult] = React.useState(null);
   const [creating, setCreating] = React.useState(false);
-  const [user, setUser] = React.useState(null);
+  const [user, setUser] = React.useState((start && start.user) || null);
   const [store, setStore] = React.useState(ProgressStore.get);
   const finishedRef = React.useRef(null);
   const bootedRef = React.useRef(false);
@@ -73,6 +73,7 @@ function App({ start }) {
   const finishMatch = (m, summary) => {
     if (finishedRef.current === m.key) return;
     finishedRef.current = m.key;
+    if (m.pvp) { endPvp(m); setMatch(null); return setScreen('home'); }
     const before = clubRef.current ? clubRef.current.funds : 0;
     const out = act(c => BBClub.playDay(c, summary, BBRules.simulate));
     setMatch(null);
@@ -83,7 +84,9 @@ function App({ start }) {
       if (value > 0) setResult(r => (r && r.key === m.key ? { ...r, daily: value } : r));
     });
   };
-  const exitMatch = () => { setMatch(null); setScreen('home'); };
+  const exitMatch = () => { if (match && match.pvp) endPvp(match); setMatch(null); setScreen('home'); };
+  const endPvp = m => { m.net.close(); if (user) BBNet.leave(m.roomId, user.uid, m.host); };
+  const startPvp = m => { setMatch({ ...m, key: 'pvp:' + m.roomId, control: 'pvp', pvp: true, assist: { field: true, run: true } }); setScreen('match'); };
 
   React.useEffect(() => {
     if (!start || !club || bootedRef.current) return;
@@ -137,7 +140,7 @@ function App({ start }) {
     const Match = window.BBMatch || BS_MatchPlaceholder;
     content = (
       <Match key={match.key} home={match.home} away={match.away} innings={match.innings} userSide={match.userSide} seed={match.seed}
-        assist={match.assist} control={match.control} onFinish={summary => finishMatch(match, summary)} onExit={exitMatch} />
+        assist={match.assist} control={match.control} net={match.net} onFinish={summary => finishMatch(match, summary)} onExit={exitMatch} />
     );
   } else if (screen === 'result' && result) {
     content = <BS_Result club={club} result={result} store={store} onHome={() => setScreen('home')} onNextSeason={nextSeason} />;
@@ -149,6 +152,8 @@ function App({ start }) {
     content = <BS_Standings club={club} go={go} />;
   } else if (screen === 'schedule') {
     content = <BS_Schedule club={club} go={go} />;
+  } else if (screen === 'pvp') {
+    content = <BS_Pvp club={club} user={user} onBack={() => setScreen('home')} onPlay={startPvp} />;
   } else if (screen === 'settings') {
     content = <BS_Settings club={club} act={act} go={go} onReset={() => setCreating(true)} />;
   } else {
