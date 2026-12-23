@@ -328,17 +328,16 @@
     emit(s, 'windup');
   }
   function release(s) {
-    const sel = s.sel, P = pitcherOf(s), k = PITCHES[sel.type], f = fatigue(s), hand = P.throws === 'L' ? -1 : 1;
+    const sel = s.sel, P = pitcherOf(s), k = breakOf(P, sel.type), f = fatigue(s), hand = P.throws === 'L' ? -1 : 1;
     const sigma = (0.78 - stat(P, 'control') * 0.004) * (1 + 0.7 * f) * (0.35 + 1.3 * sel.err);
     const px = sel.x + sigma * gauss(s), py = sel.y + sigma * gauss(s);
     // 154 km/h at 100, then steeper: a 150 arm throws a 180 km/h fastball
     const ve = stat(P, 'velo'), kmh = Math.round((ve <= 100 ? 118 + ve * 0.36 : 154 + (ve - 100) * 0.52) * k.v * (1 - 0.06 * f));
     const move = 0.6 + stat(P, 'stuff') * 0.008;
     const t1 = s.tick + Math.max(15, Math.round(((RUBBER - 1.6) / ((kmh / 3.6) * 0.94) / DT) * FLIGHT_SLOW));
-    const bk = breakOf(P, sel.type);
     // where the hand lets go, by throwing form (over, side, under, high kick) and the pitcher's height: [off to the side, in front of the rubber, up]
     const rel = RELEASE[P.pitchForm] ? RELEASE[P.pitchForm].map(v => (v * clamp(+P.height || 180, 160, 205)) / 180) : RELEASE[0];
-    s.pitch = { type: sel.type, kmh, t0: s.tick, t1, from: { x: -rel[0] * hand, y: RUBBER - rel[1], z: rel[2] }, to: { x: px * ZONE.halfW, z: ZONE.midZ + py * ZONE.halfH }, brk: { x: bk.bx * hand * move, z: bk.bz * move }, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };
+    s.pitch = { type: sel.type, kmh, t0: s.tick, t1, from: { x: -rel[0] * hand, y: RUBBER - rel[1], z: rel[2] }, to: { x: px * ZONE.halfW, z: ZONE.midZ + py * ZONE.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, dec: k.dec, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };
     pitLine(s).np++;
     s.phase = 'flight';
     s.ball.mode = 'pitch';
@@ -407,11 +406,19 @@
     if (c.press) { sel.err = Math.min(1, Math.abs(sel.gauge - SWEET) * 2); windup(s); }
   }
 
-  // A lower arm turns the spin: what drops from over the top sweeps sideways from the side and holds its height from below.
-  const SLOT = [0, 42, 78, 0];
+  // Each throwing form has its own pitches. [bx, bz] per type: bx + is toward the glove side, bz - is down.
+  // From the side the ball runs and sweeps more and drops less; from below the fastball and the breaking balls hold or gain height.
+  // Lower arms throw a little slower and are a little harder to time (v, dec).
+  const FORM_PITCH = [
+    null,
+    { v: 0.97, dec: 1, fast: [-0.16, -0.02], slider: [0.36, -0.02], curve: [0.34, -0.16], change: [-0.24, -0.18], cutter: [0.16, 0], sinker: [-0.3, -0.2], fork: [-0.08, -0.28], sweeper: [0.48, 0.02] },
+    { v: 0.92, dec: 2, fast: [-0.14, 0.12], slider: [0.3, 0.08], curve: [0.36, 0.06], change: [-0.22, -0.22], cutter: [0.14, 0.06], sinker: [-0.26, -0.26], fork: [-0.06, -0.24], sweeper: [0.46, 0.1] },
+    null,
+  ];
+  // The pitch as this pitcher throws it: { v, bx, bz, dec }
   function breakOf(P, type) {
-    const k = PITCHES[type], a = ((SLOT[P && P.pitchForm] || 0) * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
-    return { bx: k.bx * c - k.bz * sn, bz: k.bx * sn + k.bz * c };
+    const k = PITCHES[type], f = FORM_PITCH[P && P.pitchForm];
+    return f ? { v: k.v * f.v, bx: f[type][0], bz: f[type][1], dec: k.dec + f.dec } : { v: k.v, bx: k.bx, bz: k.bz, dec: k.dec };
   }
   const RELEASE = [[0.46, 1.56, 1.73], [0.86, 1.46, 0.93], [0.19, 1.69, 0.65], [0.46, 1.56, 1.73]];
 
@@ -421,10 +428,10 @@
   function aiBat(s) {
     const B = batterOf(s), P = pitcherOf(s), p = s.pitch, bat = s.bat;
     const off = Math.max(0, Math.abs(p.px) - 1, Math.abs(p.py) - 1), two = s.strikes === 2 ? 1 : 0;
-    const want = p.strike ? 0.64 + 0.22 * two : clamp(0.4 + (stat(P, 'stuff') - stat(B, 'eye')) * 0.003 + 0.12 * two + PITCHES[p.type].dec * 0.012 - off * 0.45, 0.03, 0.9);
+    const want = p.strike ? 0.64 + 0.22 * two : clamp(0.4 + (stat(P, 'stuff') - stat(B, 'eye')) * 0.003 + 0.12 * two + p.dec * 0.012 - off * 0.45, 0.03, 0.9);
     if (rnd(s) >= want) return;
     const sa = 0.38 + (stat(P, 'stuff') - stat(B, 'contact')) * 0.0017;
-    bat.err = gauss(s) * (37 + (deception(P) - stat(B, 'contact')) * 0.13 + PITCHES[p.type].dec);
+    bat.err = gauss(s) * (37 + (deception(P) - stat(B, 'contact')) * 0.13 + p.dec);
     bat.at = Math.max(s.tick + 1, p.t1 + Math.round(bat.err / (DT * 1000)));
     bat.x = p.px + gauss(s) * sa;
     bat.y = p.py + gauss(s) * sa;
