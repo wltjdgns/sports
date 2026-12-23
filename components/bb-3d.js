@@ -348,8 +348,8 @@ function dress(f, team, pants, number, name) {
 }
 
 // Poses are joint angles in degrees. tw: hips yaw, sp/hd: spine and head, s/e: shoulder and elbow, h/k: hip and knee,
-// bat: the bat in the right hand, fw: metres the body has moved forward.
-const ZERO = { tw: 0, fw: 0, sp: [0, 0, 0], hd: [0, 0, 0], sL: [4, 0, 7], eL: [-12, 0, 0], sR: [4, 0, -7], eR: [-12, 0, 0], hL: [0, 0, 4], kL: 0, hR: [0, 0, -4], kR: 0, bat: [0, 0, 0] };
+// bat: the bat in the right hand, fw: metres the body has moved forward, sd: metres it has moved to its left.
+const ZERO = { tw: 0, fw: 0, sd: 0, sp: [0, 0, 0], hd: [0, 0, 0], sL: [4, 0, 7], eL: [-12, 0, 0], sR: [4, 0, -7], eR: [-12, 0, 0], hL: [0, 0, 4], kL: 0, hR: [0, 0, -4], kR: 0, bat: [0, 0, 0] };
 const pose = p => ({ ...ZERO, ...p });
 const POSE = {
   stand: pose({}),
@@ -357,30 +357,47 @@ const POSE = {
   crouch: pose({ sp: [20, 0, 0], hd: [-10, 0, 0], sL: [-78, 0, -12], eL: [-28, 0, 0], sR: [-15, 0, -12], eR: [-105, 0, 0], hL: [-112, 0, 38], kL: 142, hR: [-112, 0, -38], kR: 142 }),
   bunt: pose({ tw: 62, sp: [26, 18, 0], hd: [-10, 0, 0], sL: [-62, 0, 14], eL: [-38, 0, 0], sR: [-56, 0, -12], eR: [-48, 0, 0], hL: [-34, 0, 14], kL: 48, hR: [-34, 0, -14], kR: 48, bat: [0, 0, 96] }),
 };
+// A delivery, right-handed, from the set to the finish: leg lift, the hands break while the back leg sits, a long stride
+// with the arm cocked, the chest out with the forearm laid back, release, the arm across the body with the back leg
+// kicking up, and the landing. The ball leaves at 0.76.
 const PITCH = [
-  [0, pose({ tw: -90, hd: [0, 80, 0], sL: [6, -38, -4], eL: [-108, 0, 0], sR: [6, 38, 4], eR: [-108, 0, 0], hL: [0, 0, 5], hR: [0, 0, -5] })],
-  [0.3, pose({ tw: -106, hd: [0, 88, 0], sp: [6, 0, 0], sL: [-4, -38, -4], eL: [-116, 0, 0], sR: [-4, 38, 4], eR: [-116, 0, 0], hL: [-102, 0, 0], kL: 108, hR: [0, 0, -3], kR: 10 })],
-  [0.52, pose({ tw: -82, fw: 0.45, hd: [0, 76, 0], sp: [0, 0, -8], sL: [0, 0, 82], eL: [-20, 0, 0], sR: [18, 0, -76], eR: [-28, 0, 0], hL: [-18, 0, 58], kL: 24, hR: [-10, 0, -24], kR: 36 })],
-  [0.67, pose({ tw: -26, fw: 0.9, hd: [0, 22, 0], sp: [4, 0, 0], sL: [-28, 0, 30], eL: [-112, 0, 0], sR: [0, 0, -96], eR: [0, 0, -96], hL: [-50, 0, 24], kL: 56, hR: [26, 0, -10], kR: 46 })],
-  [0.76, pose({ tw: 6, fw: 1.1, hd: [-18, -22, 0], sp: [12, 26, 10], sL: [-10, 0, 6], eL: [-122, 0, 0], sR: [-176, 0, -12], eR: [-14, 0, 0], hL: [-56, 0, 12], kL: 52, hR: [36, 0, -8], kR: 56 })],
-  [1, pose({ tw: 26, fw: 1.2, hd: [-46, -30, 0], sp: [62, 36, 0], sL: [10, 0, 10], eL: [-112, 0, 0], sR: [-52, 0, 42], eR: [-20, 0, 0], hL: [-72, 0, 8], kL: 46, hR: [-4, 0, -26], kR: 72 })],
+  [0, pose({ tw: -90, hd: [0, 80, 0], sp: [2, 0, 0], sL: [6, -38, -4], eL: [-108, 0, 0], sR: [6, 38, 4], eR: [-108, 0, 0], hL: [-4, 0, 5], kL: 6, hR: [-4, 0, -5], kR: 6 })],
+  [0.26, pose({ tw: -114, hd: [4, 98, 0], sp: [-8, -8, 7], sL: [-34, -40, -4], eL: [-122, 0, 0], sR: [-34, 40, 4], eR: [-122, 0, 0], hL: [-120, 0, -8], kL: 130, hR: [-8, 0, -4], kR: 14 })],
+  [0.43, pose({ tw: -98, fw: 0.3, hd: [0, 86, 0], sp: [4, 0, -8], sL: [-24, 0, 44], eL: [-48, 0, 0], sR: [26, 0, -34], eR: [-36, 0, 0], hL: [-62, 0, 42], kL: 72, hR: [-26, 0, -14], kR: 54 })],
+  [0.58, pose({ tw: -78, fw: 1.0, hd: [0, 74, 0], sp: [2, -6, -18], sL: [-6, 0, 94], eL: [-22, 0, 0], sR: [0, 0, -104], eR: [-10, 0, -72], hL: [-26, 0, 72], kL: 40, hR: [4, 0, -40], kR: 20 })],
+  [0.68, pose({ tw: -12, fw: 1.2, hd: [-6, 12, 0], sp: [-14, -24, -6], sL: [-32, 0, 34], eL: [-126, 0, 0], sR: [8, 0, -100], eR: [74, 0, -28], hL: [-60, 0, 22], kL: 60, hR: [32, 0, -12], kR: 42 })],
+  [0.76, pose({ tw: 10, fw: 1.3, hd: [-18, -24, 0], sp: [8, 28, 6], sL: [-6, 0, 4], eL: [-132, 0, 0], sR: [-178, 0, -10], eR: [-4, 0, 0], hL: [-46, 0, 10], kL: 22, hR: [48, 0, -10], kR: 74 })],
+  [0.87, pose({ tw: 36, fw: 1.36, hd: [-34, -30, 0], sp: [50, 44, -8], sL: [18, 0, 14], eL: [-122, 0, 0], sR: [-58, 0, 50], eR: [-14, 0, 0], hL: [-70, 0, 6], kL: 40, hR: [48, 0, -28], kR: 84 })],
+  [1, pose({ tw: 54, fw: 1.36, hd: [-28, -42, 0], sp: [46, 30, 0], sL: [-12, 0, 22], eL: [-100, 0, 0], sR: [-28, 0, 30], eR: [-44, 0, 0], hL: [-64, 0, 14], kL: 54, hR: [-34, 0, -36], kR: 62 })],
 ];
-const BAT = [
-  [0, pose({ sp: [8, -16, 0], hd: [0, 72, 0], sL: [-78, 0, -50], eL: [-52, 0, 0], sR: [-42, 0, -18], eR: [-112, 0, 0], hL: [-18, 0, 15], kL: 28, hR: [-18, 0, -15], kR: 28, bat: [150, 0, 18] })],
-  [0.5, pose({ tw: 62, sp: [14, 36, 0], hd: [8, -28, 0], sL: [-66, 0, 12], eL: [-14, 0, 0], sR: [-70, 0, 24], eR: [-22, 0, 0], hL: [-22, 0, 20], kL: 14, hR: [8, 0, -14], kR: 46, bat: [0, 0, 92] })],
-  [1, pose({ tw: 92, sp: [6, 58, 0], hd: [0, -60, 0], sL: [-96, 0, 44], eL: [-118, 0, 0], sR: [-100, 0, 52], eR: [-72, 0, 0], hL: [-14, 0, 18], kL: 8, hR: [14, 0, -12], kR: 58, bat: [-150, 0, 40] })],
-];
-// Other ways to stand in and to throw: the standard keys with some of them changed, or one put in.
-const vary = (keys, ch, extra) => keys.map((k, i) => [k[0], ch[i] ? { ...k[1], ...ch[i] } : k[1]]).concat(extra || []).sort((a, b) => a[0] - b[0]);
-const BATS = [BAT,
-  vary(BAT, { 0: { tw: 30, sp: [8, -34, 0], hd: [0, 46, 0], hL: [-12, 0, 26], kL: 18, hR: [-22, 0, -12], kR: 32 } }),
-  vary(BAT, { 0: { sp: [32, -16, 0], hd: [-20, 72, 0], hL: [-44, 0, 22], kL: 64, hR: [-44, 0, -22], kR: 64, bat: [118, 0, 30] } }),
-  vary(BAT, { 0: { sp: [2, -12, 0], hL: [-5, 0, 7], kL: 8, hR: [-5, 0, -7], kR: 8, sR: [-72, 0, -14], eR: [-122, 0, 0], bat: [166, 0, 8] } }, [[0.24, pose({ tw: -8, sp: [4, -20, 0], hd: [0, 76, 0], sL: [-78, 0, -50], eL: [-52, 0, 0], sR: [-66, 0, -16], eR: [-120, 0, 0], hL: [-72, 0, 6], kL: 88, hR: [-12, 0, -8], kR: 22, bat: [160, 0, 12] })]]),
-];
+// Other arms: the cocked, laid-back, release and follow-through keys changed; the high kick changes the lift.
+const vary = (keys, ch) => keys.map((k, i) => [k[0], ch[i] ? { ...k[1], ...ch[i] } : k[1]]);
 const PITCHES = [PITCH,
-  vary(PITCH, { 3: { sp: [10, 0, -10], sR: [0, 0, -88], eR: [-70, 0, 0] }, 4: { sp: [30, 6, 16], hd: [-18, -10, -10], sR: [-62, 0, -80], eR: [-4, 0, 0] }, 5: { sp: [46, 40, 0], sR: [-62, 0, 30] } }),
-  vary(PITCH, { 3: { sp: [30, 0, -22], sR: [30, 0, -60], eR: [-30, 0, 0] }, 4: { sp: [70, 20, -42], hd: [-46, -10, 26], sR: [-34, 0, -34], eR: [-6, 0, 0], kL: 74 }, 5: { sp: [66, 36, -10], sR: [-100, 0, 10] } }),
-  vary(PITCH, { 1: { sp: [-8, 0, 0], sL: [-150, -20, -8], eL: [-52, 0, 0], sR: [-150, 20, 8], eR: [-52, 0, 0], hL: [-128, 0, 0], kL: 120 } }),
+  vary(PITCH, { 3: { sp: [8, -6, -14], sR: [10, 0, -88], eR: [-62, 0, 0] }, 4: { sp: [0, -24, 8], sR: [22, 0, -86], eR: [62, 0, 0] }, 5: { sp: [30, 6, 16], hd: [-18, -10, -10], sR: [-62, 0, -80], eR: [-4, 0, 0] }, 6: { sp: [52, 46, 6], sR: [-70, 0, 38] } }),
+  vary(PITCH, { 3: { sp: [26, -6, -26], sR: [30, 0, -64], eR: [-30, 0, 0] }, 4: { sp: [48, -16, -32], sR: [42, 0, -50], eR: [-20, 0, 0] }, 5: { sp: [70, 20, -42], hd: [-46, -10, 26], sR: [-34, 0, -34], eR: [-6, 0, 0], kL: 74 }, 6: { sp: [74, 42, -14], sR: [-106, 0, 12] } }),
+  vary(PITCH, { 1: { sp: [-14, -8, 9], sL: [-152, -20, -8], eL: [-52, 0, 0], sR: [-152, 20, 8], eR: [-52, 0, 0], hL: [-134, 0, -6], kL: 124 } }),
+];
+// Batting, right-handed. Four ways to stand in, each with its own load (the weight goes back and the hands with it while the
+// pitch is on its way), then one swing: the hips fire first with the hands still back, contact with the front leg braced
+// and the back knee driven in, the arms long through the ball, and the bat carried round over the front shoulder.
+const STANCE = [
+  pose({ sp: [8, -16, 0], hd: [0, 72, 0], sR: [-42, 0, -18], eR: [-112, 0, 0], hL: [-18, 0, 15], kL: 28, hR: [-18, 0, -15], kR: 28, bat: [150, 0, 18] }),
+  pose({ tw: 30, sp: [8, -34, 0], hd: [0, 46, 0], sR: [-42, 0, -18], eR: [-112, 0, 0], hL: [-12, 0, 26], kL: 18, hR: [-22, 0, -12], kR: 32, bat: [150, 0, 18] }),
+  pose({ sp: [32, -16, 0], hd: [-20, 72, 0], sR: [-42, 0, -18], eR: [-112, 0, 0], hL: [-44, 0, 22], kL: 64, hR: [-44, 0, -22], kR: 64, bat: [118, 0, 30] }),
+  pose({ sp: [2, -12, 0], hd: [0, 72, 0], sR: [-72, 0, -14], eR: [-122, 0, 0], hL: [-5, 0, 7], kL: 8, hR: [-5, 0, -7], kR: 8, bat: [166, 0, 8] }),
+];
+const LOAD = [
+  pose({ tw: -14, sd: -0.07, sp: [10, -32, 5], hd: [0, 98, 0], sR: [-52, 0, -36], eR: [-120, 0, 0], hL: [-38, 0, 8], kL: 56, hR: [-26, 0, -16], kR: 40, bat: [136, 0, 36] }),
+  pose({ tw: -6, sd: -0.07, sp: [10, -32, 5], hd: [0, 90, 0], sR: [-52, 0, -36], eR: [-120, 0, 0], hL: [-30, 0, 12], kL: 44, hR: [-26, 0, -16], kR: 40, bat: [136, 0, 36] }),
+  pose({ tw: -10, sd: -0.05, sp: [32, -32, 5], hd: [-20, 94, 0], sR: [-50, 0, -36], eR: [-118, 0, 0], hL: [-52, 0, 14], kL: 76, hR: [-48, 0, -22], kR: 70, bat: [116, 0, 40] }),
+  pose({ tw: -20, sd: -0.11, sp: [6, -36, 7], hd: [0, 104, 0], sR: [-64, 0, -30], eR: [-124, 0, 0], hL: [-92, 0, 2], kL: 106, hR: [-20, 0, -12], kR: 32, bat: [150, 0, 26] }),
+];
+const SWING = [
+  [0.12, pose({ tw: 30, sd: 0.06, sp: [12, -26, 6], hd: [4, 44, 0], sR: [-40, 0, -30], eR: [-124, 0, 0], hL: [-22, 0, 28], kL: 22, hR: [-10, 0, -18], kR: 46, bat: [108, 0, 62] })],
+  [0.26, pose({ tw: 78, sd: 0.16, sp: [16, 22, 10], hd: [18, -56, 0], sR: [-66, 0, 20], eR: [-28, 0, 0], hL: [-26, 0, 22], kL: 6, hR: [14, 0, -16], kR: 64, bat: [0, 0, 94] })],
+  [0.42, pose({ tw: 98, sd: 0.2, sp: [10, 46, 6], hd: [8, -90, 0], sR: [-88, 0, 34], eR: [-8, 0, 0], hL: [-20, 0, 20], kL: 4, hR: [18, 0, -14], kR: 72, bat: [-30, 0, 70] })],
+  [0.7, pose({ tw: 110, sd: 0.2, sp: [2, 72, -6], hd: [0, -108, 0], sR: [-112, 0, 58], eR: [-84, 0, 0], hL: [-12, 0, 18], kL: 8, hR: [22, 0, -12], kR: 76, bat: [-140, 0, 44] })],
+  [1, pose({ tw: 114, sd: 0.18, sp: [-4, 80, -8], hd: [0, -112, 0], sR: [-124, 0, 62], eR: [-110, 0, 0], hL: [-8, 0, 16], kL: 6, hR: [20, 0, -10], kR: 70, bat: [-178, 0, 30] })],
 ];
 const smooth = t => t * t * (3 - 2 * t);
 function mix(a, b, t) {
@@ -393,6 +410,11 @@ function keyed(keys, t) {
   let i = 0;
   while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
   return mix(keys[i][1], keys[i + 1][1], smooth(clamp((t - keys[i][0]) / (keys[i + 1][0] - keys[i][0]), 0, 1)));
+}
+// The batter: form 0..3, load 0..1 (how far into the load while waiting), sw the swing 0..1, or 0 before it.
+function batPose(form, load, sw) {
+  const f = STANCE[form] ? form : 0, loaded = mix(STANCE[f], LOAD[f], smooth(clamp(load, 0, 1)));
+  return sw > 0 ? keyed([[0, loaded], ...SWING], sw) : loaded;
 }
 function runPose(t) {
   const a = t * Math.PI * 2, s = Math.sin(a);
@@ -418,7 +440,8 @@ function place(f, x, y, dx, dy, p, o) {
   f.root.rotation.y = f.yaw;
   f.root.scale.set(left ? -k : k, k, k);
   g.num.scale.x = g.numF.scale.x = left ? -1 : 1;
-  f.root.position.set(x + Math.sin(f.yaw) * p.fw, 0, -y + Math.cos(f.yaw) * p.fw);
+  const sd = p.sd * (left ? -1 : 1);
+  f.root.position.set(x + Math.sin(f.yaw) * p.fw + Math.cos(f.yaw) * sd, 0, -y + Math.cos(f.yaw) * p.fw - Math.sin(f.yaw) * sd);
   J.hips.rotation.set(0, p.tw * D, 0);
   r(J.sp, p.sp); r(J.hd, p.hd); r(J.sL, p.sL, sp); r(J.eL, p.eL); r(J.sR, p.sR, -sp); r(J.eR, p.eR); r(J.hL, p.hL); r(J.hR, p.hR); r(J.bat, p.bat);
   J.kL.rotation.x = p.kL * D; J.kR.rotation.x = p.kR * D;
@@ -463,7 +486,14 @@ function init() {
   blob.rotation.x = -Math.PI / 2; blob.renderOrder = 6;
   const ring = (a, b, col) => { const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.y = 0.06; m.renderOrder = 7; scene.add(m); return m; };
   scene.add(ball, blob);
-  Object.assign(S, { ok: true, canvas, renderer, scene, sun, park, cam, figs, ball, blob, ringSel: ring(2.1, 2.8, '#ffd84d'), ringLand: ring(2.3, 2.9, '#ffffff'), size: '', fc: null, mode: '' });
+  const sg = new THREE.BufferGeometry(), si = [];
+  sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(10 * 2 * 3), 3));
+  for (let i = 0; i < 9; i++) si.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  sg.setIndex(si);
+  const sweep = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false }));
+  sweep.frustumCulled = false; sweep.visible = false;
+  scene.add(sweep);
+  Object.assign(S, { ok: true, canvas, renderer, scene, sun, park, cam, figs, ball, blob, sweep, ringSel: ring(2.1, 2.8, '#ffd84d'), ringLand: ring(2.3, 2.9, '#ffffff'), size: '', fc: null, mode: '' });
 }
 
 function shadowFor(mode) {
@@ -486,6 +516,7 @@ function aim(pos, look, F, W, H, cy, near, jx, jy) {
   return F;
 }
 const frac = s => s.tick + s.acc / 20000;
+const SWING_MS = 340;
 const pantsOf = side => (side === 'home' ? '#f3f1ea' : '#aeb4bd');
 
 // o: { view, top, bottom, now, user }. Returns the projector { gl, F, cx, pt(x, y, z) -> [sx, sy, depth], mound }.
@@ -535,7 +566,7 @@ function render(host, W, H, dpr, s, m, o) {
     const P = i ? ft.lineup[f.i] : ft.pitchers[s.mound[s.fldSide]], was = m.was && m.was[i], moving = !!was && (was[0] !== f.x || was[1] !== f.y);
     (m.was || (m.was = []))[i] = [f.x, f.y];
     if (pitchView && i === 1) { if (mound) put('c', ft, s.fldSide, null, 0, -1.3, [0, 10], POSE.crouch, {}); return; }
-    if (pitchView && i === 0) return put('f0', ft, s.fldSide, P, f.x, f.y, [0, 0], keyed(PITCHES[P.pitchForm] || PITCH, wind), { left: P && P.throws === 'L' });
+    if (pitchView && i === 0) { const pp = keyed(PITCHES[P.pitchForm] || PITCH, wind); if (!wind) pp.sp[0] += Math.sin(now / 700) * 1.4; return put('f0', ft, s.fldSide, P, f.x, f.y, [0, 0], pp, { left: P && P.throws === 'L' }); }
     put('f' + i, ft, s.fldSide, P, f.x, f.y, pitchView || !live(s) ? [0, 0] : [b.x, b.y], moving ? runPose((now / 420) % 1) : i === 1 ? POSE.crouch : POSE.ready, { run: moving });
   });
   for (const r of s.runners) {
@@ -544,9 +575,19 @@ function render(host, W, H, dpr, s, m, o) {
     put('r' + r.i, bt, s.batSide, bt.lineup[r.i], r.x, r.y, [0, R.RUBBER], run ? runPose((r.p * 9) % 1) : POSE.stand, { run, bat: false });
   }
   if (pitchView) {
-    const B = bt.lineup[s.batter], dir = B.bats === 'L' ? -1 : 1, sw = s.bat && s.bat.bunt ? null : m.swingAt == null ? 0 : (now - m.swingAt) / 190;
-    put('b', bt, s.batSide, B, -0.98 * dir, 0, [-0.98 * dir + dir, 0], sw == null ? POSE.bunt : keyed(BATS[B.batForm] || BAT, sw), { left: B.bats === 'L', bat: true });
+    const B = bt.lineup[s.batter], dir = B.bats === 'L' ? -1 : 1, bunt = s.bat && s.bat.bunt, sw = m.swingAt == null ? 0 : clamp((now - m.swingAt) / SWING_MS, 0.001, 1);
+    // the load follows the pitch in, and eases back if it is taken
+    const want = sw ? 1 : s.phase === 'flight' && s.pitch ? clamp(((frac(s) - s.pitch.t0) / (s.pitch.t1 - s.pitch.t0)) * 1.7, 0, 1) : wind * 0.35;
+    m.load = (m.load || 0) + (want - (m.load || 0)) * 0.25;
+    const bp = bunt ? POSE.bunt : batPose(B.batForm, m.load, sw);
+    if (!bunt && !sw) { const idle = 1 - m.load; bp.bat = [bp.bat[0], bp.bat[1], bp.bat[2] + Math.sin(now / 240) * 5 * idle]; bp.sp = [bp.sp[0] + Math.sin(now / 480) * 1.6 * idle, bp.sp[1], bp.sp[2]]; }
+    put('b', bt, s.batSide, B, -0.98 * dir, 0, [-0.98 * dir + dir, 0], bp, { left: B.bats === 'L', bat: true });
+    const bj = figs[n - 1] && figs[n - 1].cur.J.bat, tr = m.sweep || (m.sweep = []);
+    if (!bunt && sw > 0 && sw < 0.62 && bj) { bj.updateWorldMatrix(true, false); tr.push([bj.localToWorld(new THREE.Vector3(0, 0.18, 0)), bj.localToWorld(new THREE.Vector3(0, 0.7, 0))]); if (tr.length > 9) tr.shift(); } else if (tr.length) tr.shift();
   }
+  const tr3 = m.sweep || [], sweep = S.sweep, pa = sweep.geometry.attributes.position;
+  sweep.visible = pitchView && tr3.length > 1;
+  if (sweep.visible) { tr3.forEach((q, i) => { pa.setXYZ(i * 2, q[0].x, q[0].y, q[0].z); pa.setXYZ(i * 2 + 1, q[1].x, q[1].y, q[1].z); }); pa.needsUpdate = true; sweep.geometry.setDrawRange(0, (tr3.length - 1) * 6); }
   // ball
   let x = b.x, y = b.y, z = b.z, show = !(b.mode === 'dead' || (b.mode === 'held' && b.holder < 0));
   if (b.mode === 'pitch' && s.pitch) { const w = R.pitchAt(s.pitch, Math.min(1.12, (frac(s) - s.pitch.t0) / (s.pitch.t1 - s.pitch.t0))); x = w.x; y = w.y; z = w.z; }
@@ -589,7 +630,7 @@ function shot(kind, o, w, h) {
   S.size = '';
   S.renderer.setPixelRatio(1); S.renderer.setSize(w, h, false);
   for (const f of S.figs) f.root.visible = false;
-  S.ball.visible = S.blob.visible = S.ringSel.visible = S.ringLand.visible = false;
+  S.ball.visible = S.blob.visible = S.ringSel.visible = S.ringLand.visible = S.sweep.visible = false;
   if (kind === 'park') {
     shadowFor('field');
     R.HOME_POS.forEach((p, i) => { const f = S.figs[i]; dress(f, o.team, '#f3f1ea', null); place(f, p[0], p[1], -p[0], -p[1], i === 1 ? POSE.crouch : POSE.ready, { scale: 2.4, far: true, who: { build: ['normal', 'big', 'slim'][i % 3] } }); });
@@ -599,8 +640,8 @@ function shot(kind, o, w, h) {
     const f = S.figs[0];
     dress(f, o.team, '#f3f1ea', o.number, who.name);
     const sx = o.left ? 1 : -1;
-    if (o.pitcher) place(f, 0, R.RUBBER, 0, -1, keyed(PITCHES[who.pitchForm] || PITCH, 0.72), { left: o.left, who });
-    else place(f, 0, R.RUBBER, sx, 0, keyed(BATS[who.batForm] || BAT, 0), { left: o.left, bat: true, who });
+    if (o.pitcher) place(f, 0, R.RUBBER, 0, -1, keyed(PITCHES[who.pitchForm] || PITCH, 0.62), { left: o.left, who });
+    else place(f, 0, R.RUBBER, sx, 0, batPose(who.batForm, 0, 0), { left: o.left, bat: true, who });
     aim(E(sx * 2.4, R.RUBBER - 4.6, 1.45), E(0, R.RUBBER - (o.pitcher ? 0.45 : 0), 1.0), h * 1.9, w, h, h * 0.5, 0.3);
   }
   S.renderer.render(S.scene, S.cam);
@@ -609,4 +650,4 @@ function shot(kind, o, w, h) {
   return url;
 }
 
-window.BD3 = { render, shot, THREE, mkFigure, place, dress, POSE, PITCH, BAT, BATS, PITCHES, keyed, runPose, state: S, init };
+window.BD3 = { render, shot, THREE, mkFigure, place, dress, POSE, PITCH, PITCHES, batPose, keyed, runPose, state: S, init };
