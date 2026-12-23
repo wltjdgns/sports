@@ -130,7 +130,7 @@ function BS_Player({ club, player, act, onBack }) {
         </div>
         <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr)' }}>
           <span style={BS_label}>체형</span>
-          <BS_Segment name="build" options={[['slim', '마름'], ['normal', '보통'], ['big', '큼']]} value={player.build} onChange={v => act(c => BBClub.setLook(c, player.id, { build: v }))} />
+          <BS_Segment name="build" options={[['slim', '날쌘돌이'], ['normal', '근육'], ['big', '거포']]} value={player.build} onChange={v => act(c => BBClub.setLook(c, player.id, { build: v }))} />
         </div>
         <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr)' }}>
           <span style={BS_label}>{pitcher ? '투구폼' : '타격폼'}</span>

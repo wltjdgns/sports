@@ -38,7 +38,7 @@ function BP_EventTeam({ team, edit, onBack }) {
         </div>
         <div style={row}>
           <span style={BS_label}>체형</span>
-          <BS_Segment name="build" options={[['slim', '마름'], ['normal', '보통'], ['big', '큼']]} value={p.build} onChange={v => look({ build: v })} />
+          <BS_Segment name="build" options={[['slim', '날쌘돌이'], ['normal', '근육'], ['big', '거포']]} value={p.build} onChange={v => look({ build: v })} />
         </div>
         <div style={row}>
           <span style={BS_label}>{pit ? '투구폼' : '타격폼'}</span>

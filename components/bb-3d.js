@@ -187,85 +187,164 @@ function buildPark(scene) {
 }
 
 // ---- people ----
-const GEO = {};
-function geos() {
-  if (GEO.head) return GEO;
-  const cap = (r, l) => new THREE.CapsuleGeometry(r, Math.max(0.01, l - r), 4, 10);
-  Object.assign(GEO, {
-    pelvis: new THREE.CylinderGeometry(0.185, 0.175, 0.24, 14), belt: new THREE.CylinderGeometry(0.19, 0.19, 0.05, 14), torso: new THREE.CylinderGeometry(0.235, 0.182, 0.5, 14),
-    neck: new THREE.CylinderGeometry(0.06, 0.068, 0.1, 10), head: new THREE.SphereGeometry(0.124, 18, 14), cap: new THREE.SphereGeometry(0.134, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), brim: new THREE.CylinderGeometry(0.11, 0.11, 0.016, 16), flap: new THREE.SphereGeometry(0.062, 10, 8),
-    shoulder: new THREE.SphereGeometry(0.08, 12, 8), upper: cap(0.064, 0.29), fore: cap(0.052, 0.26), hand: new THREE.SphereGeometry(0.058, 10, 8), glove: new THREE.SphereGeometry(0.115, 12, 8),
-    thigh: cap(0.098, 0.44), shin: cap(0.074, 0.42), foot: new THREE.BoxGeometry(0.115, 0.09, 0.28), num: new THREE.PlaneGeometry(0.26, 0.21), eye: new THREE.SphereGeometry(0.014, 6, 4),
-    bat: new THREE.CylinderGeometry(0.034, 0.014, 0.86, 10), knob: new THREE.SphereGeometry(0.024, 8, 6),
-  });
-  return GEO;
+// Three builds of the same player: quick and lean, muscular, heavy slugger. Sizes are in metres before the figure is
+// brought to a standard height. hs head, ls legs, ts trunk, as arms, th overall thickness, cw chest, waist, belly, leg, arm, neck.
+const SPEC = {
+  slim: { hs: 1, ls: 1.08, ts: 0.97, as: 1.03, th: 1, cw: 1.1, waist: 0.9, belly: 0, leg: 0.93, arm: 0.9, neck: 0.92, splay: 3 },
+  normal: { hs: 0.98, ls: 1.04, ts: 1.02, as: 1.02, th: 1.22, cw: 1.2, waist: 1, belly: 0, leg: 1.02, arm: 1.06, neck: 1.05, splay: 6 },
+  big: { hs: 1.02, ls: 0.97, ts: 1.05, as: 1, th: 1.32, cw: 1.12, waist: 1.26, belly: 0.04, leg: 1.1, arm: 1.12, neck: 1.2, splay: 12 },
+};
+let GRAD = null, LINE = null;
+// cartoon shading in three steps, and a dark outline made by pushing a back-facing copy out along its normals
+function toon(color, o) {
+  if (!GRAD) { GRAD = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat); GRAD.minFilter = GRAD.magFilter = THREE.NearestFilter; GRAD.needsUpdate = true; }
+  return new THREE.MeshToonMaterial({ color, gradientMap: GRAD, ...o });
+}
+function lineMat() {
+  if (!LINE) {
+    LINE = new THREE.MeshBasicMaterial({ color: '#1c2340', side: THREE.BackSide });
+    LINE.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * 0.011;'); };
+  }
+  return LINE;
+}
+// A body part lofted through cross-sections [y, half width, half depth, z offset]: slightly squared ovals, so the chest is
+// flat across the front and the shoulders run out from the neck in one surface.
+function loft(rings, n, pw) {
+  const pos = [], idx = [], e = 2 / (pw || 2.5), sg = v => (v < 0 ? -1 : 1);
+  rings.forEach(([y, hw, hd, zo]) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); pos.push(hw * sg(c) * Math.pow(Math.abs(c), e), y, (zo || 0) + hd * sg(s) * Math.pow(Math.abs(s), e)); } });
+  for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < n; i++) { const a = r * n + i, b = r * n + ((i + 1) % n), c = a + n, d = b + n; idx.push(a, c, b, b, c, d); }
+  const cap = (r, up) => { const k = pos.length / 3, [y, , , zo] = rings[r]; pos.push(0, y, zo || 0); for (let i = 0; i < n; i++) { const a = r * n + i, b = r * n + ((i + 1) % n); if (up) idx.push(k, b, a); else idx.push(k, a, b); } };
+  cap(0, false); cap(rings.length - 1, true);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+const ringAt = (rings, y, k) => { for (let i = 0; i < rings.length - 1; i++) { const a = rings[i], b = rings[i + 1]; if (y <= b[0]) { const u = Math.max(0, (y - a[0]) / (b[0] - a[0])); return a[k] + (b[k] - a[k]) * u; } } return rings[rings.length - 1][k]; };
+const lathe = pts => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(Math.max(0.0005, p[0]), p[1])), 16);
+// a limb hanging down from its joint: radii at the top, the belly and the bottom
+const limb = (len, a, b, c, bellyAt) => lathe([[0, -len - c * 0.5], [c * 0.8, -len - c * 0.25], [c, -len], [b, -len * (bellyAt || 0.4)], [a, -len * 0.06], [a * 0.8, 0.02], [0, 0.05]]);
+const ball = r => new THREE.SphereGeometry(r, 14, 10);
+// several pieces as one mesh: [geometry, x, y, z, sx, sy, sz, rotX, rotZ]
+function merge(parts) {
+  const pos = [], nor = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  for (const [g0, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0, rz = 0] of parts) {
+    const g = g0.index ? g0.toNonIndexed() : g0.clone();
+    g.applyMatrix4(m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, 0, rz)), new THREE.Vector3(sx, sy, sz)));
+    for (const v of g.attributes.position.array) pos.push(v);
+    for (const v of g.attributes.normal.array) nor.push(v);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return out;
 }
 const MAT = {};
 function looks(team, pants) {
   const key = team.color + '|' + team.color2 + '|' + pants;
   if (!MAT[key]) {
     const c = new THREE.Color(team.color || '#35517a'), c2 = team.color2 && team.color2 !== team.color ? team.color2 : '#f1f1f1';
-    MAT[key] = { jersey: lam(c), cap: new THREE.MeshPhongMaterial({ color: c2, shininess: 60 }), pants: lam(pants), sock: lam(c.clone().multiplyScalar(0.72)), ink: c.r * 0.299 + c.g * 0.587 + c.b * 0.114 > 0.45 ? '#1b2430' : '#ffffff' };
+    MAT[key] = { jersey: toon(c), cap: toon(c.clone().multiplyScalar(0.8)), pants: toon(pants), sock: toon(c.clone().multiplyScalar(0.7)), trim: toon(c2), ink: c.r * 0.299 + c.g * 0.587 + c.b * 0.114 > 0.45 ? '#1b2430' : '#ffffff' };
   }
   return MAT[key];
 }
 const BASEMAT = {};
 function baseMats() {
-  if (!BASEMAT.skin) Object.assign(BASEMAT, { skin: lam('#f4c7a0', { emissive: '#3a2418' }), dark: lam('#22283a'), glove: lam('#a8632a'), bat: lam('#e3b168'), eye: lam('#1b2030') });
+  if (!BASEMAT.skin) Object.assign(BASEMAT, { skin: toon('#eab890'), dark: toon('#22283a'), glove: toon('#a8632a'), bat: toon('#e3b168'), hair: toon('#2a1c14'), white: toon('#ffffff') });
   return BASEMAT;
 }
 const NUMT = {};
-function numMat(n, ink) {
-  const key = n + ink;
-  if (!NUMT[key]) NUMT[key] = new THREE.MeshLambertMaterial({ transparent: true, alphaTest: 0.4, map: tex(128, 104, (g, w, h) => { g.font = '900 92px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = ink; g.fillText(String(n), w / 2, h / 2 + 6, 120); }) });
+// the back of the shirt: name over number. Without a name, just the number (the small one on the chest).
+function numMat(n, ink, name) {
+  const key = n + ink + '|' + (name || '');
+  if (!NUMT[key]) {
+    NUMT[key] = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: tex(256, 256, (g, w, h) => {
+      const other = ink === '#ffffff' ? '#1b2430' : '#ffffff';
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = other; g.fillStyle = ink;
+      if (name) { g.font = '900 46px system-ui, sans-serif'; g.lineWidth = 5; g.strokeText(name, w / 2, 40, 236); g.fillText(name, w / 2, 40, 236); }
+      g.font = '900 ' + (name ? 168 : 210) + 'px system-ui, sans-serif'; g.lineWidth = 12;
+      g.strokeText(String(n), w / 2, name ? 160 : 136, 240); g.fillText(String(n), w / 2, name ? 160 : 136, 240);
+    }) });
+  }
   return NUMT[key];
 }
 
-function mkFigure() {
-  const G = geos(), M = baseMats(), root = new THREE.Group(), J = {}, tagged = { jersey: [], cap: [], pants: [], sock: [] };
-  const bulk = [], wide = m => { bulk.push([m, m.scale.x, m.scale.z]); return m; };
-  const mesh = (parent, geo, mat, x, y, z, tag) => { const m = new THREE.Mesh(geo, mat || M.skin); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; parent.add(m); if (tag) tagged[tag].push(m); return m; };
+const GB = {};
+function mkRig(build) {
+  const S = SPEC[build], M = baseMats(), cache = GB[build] || (GB[build] = {}), geo = (name, make) => cache[name] || (cache[name] = make());
+  const T = S.th, ts = S.ts, W = T * S.cw, wf = S.waist, bl = S.belly, A = T * S.arm, L = T * S.leg, th = 0.44 * S.ls, sh = 0.43 * S.ls, ua = 0.28 * S.as, fa = 0.25 * S.as, R = 0.108 * S.hs, hipY = th + sh + 0.07;
+  const inner = new THREE.Group(), J = {}, tagged = { jersey: [], cap: [], pants: [], sock: [], trim: [] }, lines = [];
+  // opt: tag (team material), line (outlined), flat (no shadow)
+  const add = (parent, g, mat, opt) => {
+    const me = new THREE.Mesh(g, mat || M.skin), o = opt || {};
+    me.castShadow = !o.flat; parent.add(me);
+    if (o.tag) tagged[o.tag].push(me);
+    if (o.line) { const l = new THREE.Mesh(g, lineMat()); me.add(l); lines.push(l); }
+    return me;
+  };
   const joint = (parent, name, x, y, z) => { const j = new THREE.Group(); j.position.set(x, y, z); parent.add(j); J[name] = j; return j; };
-  const hips = joint(root, 'hips', 0, 0.93, 0);
-  for (const m of [mesh(hips, G.pelvis, null, 0, 0.02, 0, 'pants'), mesh(hips, G.belt, M.dark, 0, 0.13, 0)]) { m.scale.z = 0.76; wide(m); }
-  const spine = joint(hips, 'sp', 0, 0.1, 0);
-  { const m = mesh(spine, G.torso, null, 0, 0.26, 0, 'jersey'); m.scale.z = 0.66; wide(m); }
-  const num = mesh(spine, G.num, null, 0, 0.31, -0.145);
-  num.rotation.y = Math.PI; num.castShadow = false;
-  mesh(spine, G.neck, null, 0, 0.55, 0);
-  const head = joint(spine, 'hd', 0, 0.6, 0);
-  mesh(head, G.head, null, 0, 0.1, 0).scale.set(1, 1.1, 1.04);
-  mesh(head, G.cap, null, 0, 0.115, 0, 'cap');
-  mesh(head, G.brim, null, 0, 0.125, 0.1, 'cap');
-  const helmet = mesh(head, G.flap, null, 0.112, 0.07, 0.01, 'cap');
-  helmet.scale.set(0.5, 1.1, 1);
-  for (const sx of [-1, 1]) mesh(head, G.eye, M.eye, sx * 0.043, 0.095, 0.108).castShadow = false;
+  const hips = joint(inner, 'hips', 0, hipY, 0);
+  add(hips, geo('pelvis', () => loft([[-0.14, 0.06 * T, 0.07 * T, 0], [-0.09, 0.15 * T * wf, 0.112 * T * wf, -0.008], [-0.02, 0.172 * T * wf, 0.124 * T * wf, -0.01], [0.06, 0.166 * T * wf, 0.118 * T * wf + bl * 0.3, -0.004 + bl * 0.3], [0.12, 0.158 * T * wf, 0.112 * T * wf + bl * 0.5, bl * 0.5]], 20, 2.6)), null, { tag: 'pants', line: true });
+  add(hips, geo('belt', () => loft([[0.085, 0.164 * T * wf, 0.118 * T * wf + bl * 0.45, bl * 0.45], [0.13, 0.162 * T * wf, 0.116 * T * wf + bl * 0.5, bl * 0.5]], 20, 2.6)), M.dark, { flat: true });
+  // trunk in one piece: waist, ribs, chest, then the shoulder line sloping up to the neck
+  const sp = joint(hips, 'sp', 0, 0.12, 0), Wm = (W + T * wf) / 2;
+  const TR = [[0, 0.158 * T * wf, 0.112 * T * wf + bl * 0.5, bl * 0.5], [0.1 * ts, 0.15 * T * wf, 0.108 * T * wf + bl, bl], [0.22 * ts, 0.17 * Wm, (0.118 * T * (wf + 1)) / 2 + bl * 0.6, 0.004 + bl * 0.6], [0.33 * ts, 0.192 * W, 0.126 * T, 0.01], [0.41 * ts, 0.204 * W, 0.12 * T, 0.008], [0.465 * ts, 0.2 * W, 0.104 * T, 0.002], [0.505 * ts, 0.15 * W, 0.086 * T, -0.004], [0.535 * ts, 0.085 * T, 0.07 * T, -0.006], [0.555 * ts, 0.058 * T, 0.058 * T, -0.004]];
+  const fz = y => ringAt(TR, y, 3) + ringAt(TR, y, 2), bz = y => ringAt(TR, y, 3) - ringAt(TR, y, 2);
+  add(sp, geo('torso', () => loft(TR, 22, 2.6)), null, { tag: 'jersey', line: true });
+  add(sp, geo('placket', () => merge(Array.from({ length: 6 }, (_, i) => { const y0 = (0.03 + i * 0.075) * ts, y1 = y0 + 0.075 * ts; return [new THREE.BoxGeometry(0.03, Math.hypot(y1 - y0, fz(y1) - fz(y0)) + 0.002, 0.008), 0, (y0 + y1) / 2, (fz(y0) + fz(y1)) / 2 + 0.005, 1, 1, 1, -Math.atan2(fz(y1) - fz(y0), y1 - y0)]; }))), null, { tag: 'trim', flat: true });
+  const num = add(sp, geo('back', () => new THREE.PlaneGeometry(0.27 * W, 0.27 * W)), null, { flat: true });
+  num.position.set(0, 0.3 * ts, Math.min(bz(0.17 * ts), bz(0.3 * ts), bz(0.43 * ts)) - 0.008); num.rotation.y = Math.PI;
+  const numF = add(sp, geo('front', () => new THREE.PlaneGeometry(0.1 * W, 0.1 * W)), null, { flat: true });
+  numF.position.set(0.085 * W, 0.35 * ts, Math.max(fz(0.31 * ts), fz(0.39 * ts)) + 0.004);
+  const neckY = 0.555 * ts;
+  add(sp, geo('neck', () => new THREE.CylinderGeometry(0.05 * T * S.neck, 0.058 * T * S.neck, 0.1, 12)), null, { flat: true }).position.set(0, neckY + 0.03, -0.004);
+  // head: the joint is at the top of the neck
+  const hd = joint(sp, 'hd', 0, neckY + 0.05, 0), hy = R * 1.05;
+  add(hd, geo('head', () => merge([[ball(R), 0, hy, 0, 0.9, 1.1, 0.98], [ball(R * 0.78), 0, hy - R * 0.42, R * 0.1, 0.86, 0.78, 0.9], [ball(R * 0.2), R * 0.88, hy - R * 0.05, -R * 0.02, 0.45, 1, 0.7], [ball(R * 0.2), -R * 0.88, hy - R * 0.05, -R * 0.02, 0.45, 1, 0.7], [ball(R * 0.13), 0, hy - R * 0.2, R * 0.94, 0.8, 1.1, 1]])), null, { line: true });
+  const e = R * 0.116;
+  add(hd, geo('eyes', () => merge([-1, 1].map(sx => [ball(e), sx * R * 0.34, hy + R * 0.04, R * 0.82, 1.5, 0.8, 0.4]))), M.white, { flat: true });
+  add(hd, geo('pupils', () => merge([...[-1, 1].map(sx => [ball(e * 0.62), sx * R * 0.34, hy + R * 0.04, R * 0.85, 1, 1, 0.4]), [new THREE.BoxGeometry(R * 0.34, R * 0.045, R * 0.04), 0, hy - R * 0.52, R * 0.8]])), M.dark, { flat: true });
+  add(hd, geo('hair', () => merge([[ball(R), 0, hy - R * 0.1, -R * 0.16, 0.93, 0.95, 0.92], ...[-1, 1].map(sx => [new THREE.BoxGeometry(R * 0.34, R * 0.06, R * 0.05), sx * R * 0.36, hy + R * 0.2, R * 0.84, 1, 1, 1, 0, -sx * 0.12])])), M.hair, { flat: true });
+  add(hd, geo('cap', () => merge([[new THREE.SphereGeometry(R * 1.04, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), 0, hy + R * 0.2, 0, 0.94, 1.02, 1], [new THREE.CylinderGeometry(R * 0.86, R * 0.86, R * 0.07, 18), 0, hy + R * 0.22, R * 0.62, 0.92, 1, 0.95], [ball(R * 0.09), 0, hy + R * 1.26, 0, 1, 0.6, 1]])), null, { tag: 'cap', line: true });
+  const helmet = add(hd, geo('flap', () => merge([[ball(R * 0.5), R * 0.86, hy - R * 0.02, R * 0.02, 0.4, 1.05, 0.95]])), null, { tag: 'cap', line: true });
+  // arms: sleeve to the middle of the upper arm, bare forearm, hands with thumbs
+  const shY = 0.418 * ts + Math.min(0, 0.057 * ts - 0.06 * T);
   for (const [s, sx] of [['L', 1], ['R', -1]]) {
-    const sh = joint(spine, 's' + s, sx * 0.262, 0.47, 0);
-    wide(mesh(sh, G.shoulder, null, 0, 0, 0, 'jersey'));
-    wide(mesh(sh, G.upper, null, 0, -0.145, 0, 'jersey'));
-    const el = joint(sh, 'e' + s, 0, -0.29, 0);
-    wide(mesh(el, G.fore, null, 0, -0.13, 0));
-    J['hand' + s] = joint(el, 'w' + s, 0, -0.28, 0);
-    mesh(J['hand' + s], G.hand);
-    const hp = joint(hips, 'h' + s, sx * 0.108, -0.04, 0);
-    wide(mesh(hp, G.thigh, null, 0, -0.22, 0, 'pants'));
-    const kn = joint(hp, 'k' + s, 0, -0.44, 0);
-    wide(mesh(kn, G.shin, null, 0, -0.21, 0, 'sock'));
-    J['foot' + s] = mesh(kn, G.foot, M.dark, 0, -0.44, 0.07);
+    const sj = joint(sp, 's' + s, sx * (0.2 * W - 0.018 * T), shY, 0);
+    add(sj, geo('sleeve', () => merge([[ball(0.06 * T), 0, 0, 0, 1, 1, 1.02], [limb(ua * 0.6, 0.061 * T, 0.065 * A, 0.069 * A)]])), null, { tag: 'jersey', line: true });
+    add(sj, geo('cuff', () => new THREE.CylinderGeometry(0.068 * A, 0.068 * A, 0.016, 14)), null, { tag: 'trim', flat: true }).position.y = -ua * 0.6;
+    add(sj, geo('upper', () => limb(ua, 0.056 * A, 0.058 * A, 0.044 * A, 0.45)), null, { line: true });
+    const el = joint(sj, 'e' + s, 0, -ua, 0);
+    add(el, geo('fore', () => limb(fa, 0.046 * A, 0.05 * A, 0.033 * A, 0.3)), null, { line: true });
+    const h = J['hand' + s] = joint(el, 'w' + s, 0, -fa - 0.045 * T, 0);
+    add(h, geo('hand' + s, () => merge([[ball(0.05 * T), 0, 0, 0, 0.8, 1.15, 0.6], [ball(0.02 * T), -sx * 0.035 * T, 0.01, 0.025 * T, 0.8, 1.4, 0.8]])), null, { line: true });
   }
-  const glove = mesh(J.handL, G.glove, M.glove, 0, -0.04, 0.02);
-  glove.scale.set(1, 1.2, 0.6);
+  const glove = add(J.handL, geo('glove', () => merge([[ball(0.1 * T), 0, -0.03, 0.01, 0.95, 1.15, 0.5], [ball(0.045 * T), -0.06 * T, 0.02, 0.01, 0.7, 1.2, 0.5]])), M.glove, { line: true });
   const bat = joint(J.handR, 'bat', 0, 0, 0);
-  mesh(bat, G.bat, M.bat, 0, 0.27, 0);
-  mesh(bat, G.knob, M.bat, 0, -0.16, 0);
-  return { root, J, tagged, num, glove, bat, helmet, bulk, build: 1, look: null, numKey: null, last: null, yaw: 0 };
+  add(bat, geo('bat', () => merge([[new THREE.CylinderGeometry(0.034, 0.014, 0.86, 10), 0, 0.27, 0], [ball(0.024), 0, -0.16, 0]])), M.bat, { line: true });
+  // legs: knee-length trousers, long socks with a stripe, shoes
+  for (const [s, sx] of [['L', 1], ['R', -1]]) {
+    const hj = joint(hips, 'h' + s, sx * 0.092 * T * (1 + (wf - 1) * 0.6), -0.05, 0);
+    add(hj, geo('thigh', () => limb(th, 0.1 * L, 0.104 * L, 0.068 * L, 0.38)), null, { tag: 'pants', line: true });
+    const kj = joint(hj, 'k' + s, 0, -th, 0);
+    add(kj, geo('knee', () => limb(sh * 0.42, 0.07 * L, 0.074 * L, 0.066 * L, 0.5)), null, { tag: 'pants', line: true });
+    add(kj, geo('sock', () => limb(sh, 0.06 * L, 0.072 * L, 0.04 * T, 0.32)), null, { tag: 'sock', line: true });
+    add(kj, geo('stripe', () => new THREE.CylinderGeometry(0.066 * L, 0.066 * L, 0.02, 14)), null, { tag: 'trim', flat: true }).position.y = -sh * 0.45;
+    J['foot' + s] = add(kj, geo('shoe', () => merge([[ball(0.062 * T), 0, 0, 0, 0.95, 0.72, 2.1]])), M.dark, { line: true });
+    J['foot' + s].position.set(0, -sh - 0.025, 0.05 * T);
+  }
+  // every build stands 1.84 m at a height of 180
+  const norm = 1.84 / (hipY + 0.12 + neckY + 0.05 + R * 2.32);
+  inner.scale.setScalar(norm);
+  return { inner, J, tagged, lines, num, numF, glove, bat, helmet, hipY, norm, foot: 0.045 * T, ua, fb: fa + 0.045 * T, splay: S.splay, look: null, numKey: null, far: false };
 }
-function dress(f, team, pants, number) {
-  const L = looks(team, pants);
-  if (f.look !== L) { f.look = L; for (const tag in f.tagged) for (const m of f.tagged[tag]) m.material = L[tag]; }
-  const key = number == null ? '' : number + L.ink;
-  if (f.numKey !== key) { f.numKey = key; f.num.visible = number != null; if (number != null) f.num.material = numMat(number, L.ink); }
+// A place in the cast: one player at a time, in whichever build that player has.
+function mkFigure() {
+  return { root: new THREE.Group(), rigs: {}, cur: null, want: null, yaw: 0, key: null, last: null };
+}
+function dress(f, team, pants, number, name) {
+  f.want = { L: looks(team, pants), number, name: name || '' };
 }
 
 // Poses are joint angles in degrees. tw: hips yaw, sp/hd: spine and head, s/e: shoulder and elbow, h/k: hip and knee,
@@ -320,30 +399,41 @@ function runPose(t) {
   return pose({ sp: [14, 0, 0], hd: [-10, 0, 0], sL: [42 * s, 0, 6], eL: [-86, 0, 0], sR: [-42 * s, 0, -6], eR: [-86, 0, 0], hL: [-12 - 42 * s, 0, 2], kL: 12 + 66 * Math.max(0, Math.cos(a)), hR: [-12 + 42 * s, 0, -2], kR: 12 + 66 * Math.max(0, -Math.cos(a)) });
 }
 const VT = new THREE.Vector3(), VU = new THREE.Vector3();
-const BUILD = { slim: 0.87, normal: 1, big: 1.17 };
-// Puts a figure at engine (x, y), turned to face (dx, dy), in the given pose. o: { left, scale, bat, glove }
+// Puts a figure at engine (x, y), turned to face (dx, dy), in the given pose. o: { left, scale, bat, who (the player: height, build), far }
 function place(f, x, y, dx, dy, p, o) {
-  const J = f.J, r = (j, a) => j.rotation.set(a[0] * D, a[1] * D, a[2] * D), left = !!o.left, who = o.who || {}, k = (o.scale || 1) * (clamp(+who.height || 180, 160, 205) / 180), w = BUILD[who.build] || 1;
-  if (f.build !== w) { f.build = w; for (const [m, bx, bz] of f.bulk) { m.scale.x = bx * w; m.scale.z = bz * w; } }
+  const who = o.who || {}, b = SPEC[who.build] ? who.build : 'normal';
+  let g = f.rigs[b];
+  if (!g) { g = f.rigs[b] = mkRig(b); f.root.add(g.inner); }
+  if (f.cur !== g) { if (f.cur) f.cur.inner.visible = false; g.inner.visible = true; f.cur = g; }
+  const w = f.want;
+  if (w) {
+    if (g.look !== w.L) { g.look = w.L; for (const tag in g.tagged) for (const m of g.tagged[tag]) m.material = w.L[tag]; }
+    const key = w.number == null ? '' : w.number + w.L.ink + w.name;
+    if (g.numKey !== key) { g.numKey = key; g.num.visible = g.numF.visible = w.number != null; if (w.number != null) { g.num.material = numMat(w.number, w.L.ink, w.name); g.numF.material = numMat(w.number, w.L.ink); } }
+  }
+  const J = g.J, left = !!o.left, k = (o.scale || 1) * (clamp(+who.height || 180, 160, 205) / 180), kk = k * g.norm, sp = g.splay;
+  const r = (j, a, z) => j.rotation.set(a[0] * D, a[1] * D, (a[2] + (z || 0)) * D);
   f.root.visible = true;
   if (dx || dy) f.yaw = Math.atan2(dx, -dy);
   f.root.rotation.y = f.yaw;
   f.root.scale.set(left ? -k : k, k, k);
-  f.num.scale.x = left ? -1 : 1;
+  g.num.scale.x = g.numF.scale.x = left ? -1 : 1;
   f.root.position.set(x + Math.sin(f.yaw) * p.fw, 0, -y + Math.cos(f.yaw) * p.fw);
   J.hips.rotation.set(0, p.tw * D, 0);
-  r(J.sp, p.sp); r(J.hd, p.hd); r(J.sL, p.sL); r(J.eL, p.eL); r(J.sR, p.sR); r(J.eR, p.eR); r(J.hL, p.hL); r(J.hR, p.hR); r(J.bat, p.bat);
+  r(J.sp, p.sp); r(J.hd, p.hd); r(J.sL, p.sL, sp); r(J.eL, p.eL); r(J.sR, p.sR, -sp); r(J.eR, p.eR); r(J.hL, p.hL); r(J.hR, p.hR); r(J.bat, p.bat);
   J.kL.rotation.x = p.kL * D; J.kR.rotation.x = p.kR * D;
-  f.bat.visible = f.helmet.visible = !!o.bat; f.glove.visible = !o.bat;
+  g.bat.visible = g.helmet.visible = !!o.bat; g.glove.visible = !o.bat;
+  // outlines are too thin to see from the far camera
+  if (g.far !== !!o.far) { g.far = !!o.far; for (const l of g.lines) l.visible = !g.far; }
   // stand the lower foot on the ground
-  J.hips.position.y = 0.93;
+  J.hips.position.y = g.hipY;
   f.root.updateMatrixWorld(true);
   const low = Math.min(J.footL.getWorldPosition(VT).y, J.footR.getWorldPosition(VT).y);
-  J.hips.position.y = 0.93 - (low - 0.045 * k) / k;
+  J.hips.position.y = g.hipY - (low - g.foot * kk) / kk;
   if (!o.bat) return;
   // the lower hand takes the handle just under the upper one: turn the shoulder and bend the elbow until it reaches
   f.root.updateMatrixWorld(true);
-  const d = J.sp.worldToLocal(J.bat.localToWorld(VT.set(0, -0.1, 0))).sub(J.sL.position), A = 0.29, B = 0.28, len = clamp(d.length(), 0.08, A + B - 0.005);
+  const d = J.sp.worldToLocal(J.bat.localToWorld(VT.set(0, -0.1, 0))).sub(J.sL.position), A = g.ua, B = g.fb, len = clamp(d.length(), 0.08, A + B - 0.005);
   const bend = Math.PI - Math.acos(clamp((A * A + B * B - len * len) / (2 * A * B), -1, 1));
   J.eL.rotation.set(-bend, 0, 0);
   J.sL.quaternion.setFromUnitVectors(VU.set(0, -A - B * Math.cos(bend), B * Math.sin(bend)).normalize(), d.normalize());
@@ -434,11 +524,11 @@ function render(host, W, H, dpr, s, m, o) {
   const put = (key, team, side, who, x, y, face, p, opt) => {
     const f = figs[n++];
     if (!f) return;
-    dress(f, team, pantsOf(side), who && who.number);
+    dress(f, team, pantsOf(side), who && who.number, who && who.name);
     let dx = face[0] - x, dy = face[1] - y;
     if (f.key === key && f.last && opt.run) { const mx = x - f.last[0], my = y - f.last[1]; if (mx * mx + my * my > 1e-6) { dx = mx; dy = my; } else { dx = 0; dy = 0; } }
     f.key = key; f.last = [x, y];
-    place(f, x, y, dx, dy, p, { ...opt, scale: big, who });
+    place(f, x, y, dx, dy, p, { ...opt, scale: big, who, far: !pitchView });
   };
   const sel = s.sel, wind = sel && sel.stage === 'windup' ? clamp((frac(s) - sel.at) / 30, 0, 1) * 0.76 : s.phase === 'flight' && s.pitch ? 0.76 + 0.24 * clamp((frac(s) - s.pitch.t0) / 14, 0, 1) : 0;
   s.fielders.forEach((f, i) => {
@@ -492,7 +582,7 @@ const live = s => s.phase === 'play' && s.ball.mode !== 'dead';
 // kind 'player': one player close up. o: { team, number, pitcher, left }
 const SHOTS = new Map();
 function shot(kind, o, w, h) {
-  const who = o.who || {}, key = JSON.stringify([kind, o.team.color, o.team.color2, o.number, o.pitcher, o.left, who.height, who.build, who.batForm, who.pitchForm, w, h]);
+  const who = o.who || {}, key = JSON.stringify([kind, o.team.color, o.team.color2, o.number, o.pitcher, o.left, who.height, who.build, who.batForm, who.pitchForm, who.name, w, h]);
   if (SHOTS.has(key)) return SHOTS.get(key);
   if (S.ok === null) { try { init(); } catch (e) { S.ok = false; console.warn('3D off', e); } }
   if (!S.ok) return null;
@@ -502,16 +592,16 @@ function shot(kind, o, w, h) {
   S.ball.visible = S.blob.visible = S.ringSel.visible = S.ringLand.visible = false;
   if (kind === 'park') {
     shadowFor('field');
-    R.HOME_POS.forEach((p, i) => { const f = S.figs[i]; dress(f, o.team, '#f3f1ea', null); place(f, p[0], p[1], -p[0], -p[1], i === 1 ? POSE.crouch : POSE.ready, { scale: 2.4 }); });
+    R.HOME_POS.forEach((p, i) => { const f = S.figs[i]; dress(f, o.team, '#f3f1ea', null); place(f, p[0], p[1], -p[0], -p[1], i === 1 ? POSE.crouch : POSE.ready, { scale: 2.4, far: true, who: { build: ['normal', 'big', 'slim'][i % 3] } }); });
     aim(E(-20, -54, 38), E(4, 60, 0), w * 0.6, w, h, h * 0.5, 2);
   } else {
     shadowFor('pitch');
     const f = S.figs[0];
-    dress(f, o.team, '#f3f1ea', o.number);
+    dress(f, o.team, '#f3f1ea', o.number, who.name);
     const sx = o.left ? 1 : -1;
     if (o.pitcher) place(f, 0, R.RUBBER, 0, -1, keyed(PITCHES[who.pitchForm] || PITCH, 0.72), { left: o.left, who });
     else place(f, 0, R.RUBBER, sx, 0, keyed(BATS[who.batForm] || BAT, 0), { left: o.left, bat: true, who });
-    aim(E((o.pitcher ? sx : -sx) * 2.4, R.RUBBER - 4.6, 1.45), E(0, R.RUBBER - (o.pitcher ? 0.45 : 0), 1.0), h * 1.9, w, h, h * 0.5, 0.3);
+    aim(E(sx * 2.4, R.RUBBER - 4.6, 1.45), E(0, R.RUBBER - (o.pitcher ? 0.45 : 0), 1.0), h * 1.9, w, h, h * 0.5, 0.3);
   }
   S.renderer.render(S.scene, S.cam);
   const url = S.canvas.toDataURL('image/jpeg', 0.86);

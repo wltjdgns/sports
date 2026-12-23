@@ -421,7 +421,7 @@ function BS_StartSheet({ club, onStart, onClose }) {
 
 // A still from the 3D ground; nothing is shown where WebGL is not available.
 function BS_Shot({ kind, team, number, pitcher, left, who, w, h, style }) {
-  const src = React.useMemo(() => { try { return window.BD3 ? BD3.shot(kind, { team: { color: team.color, color2: team.color2 }, number, pitcher, left, who }, w, h) : null; } catch (e) { return null; } }, [kind, team.color, team.color2, number, pitcher, left, who && who.height, who && who.build, who && who.batForm, who && who.pitchForm, w, h]);
+  const src = React.useMemo(() => { try { return window.BD3 ? BD3.shot(kind, { team: { color: team.color, color2: team.color2 }, number, pitcher, left, who }, w, h) : null; } catch (e) { return null; } }, [kind, team.color, team.color2, number, pitcher, left, who && who.height, who && who.build, who && who.batForm, who && who.pitchForm, who && who.name, w, h]);
   return src ? <img data-shot={kind} src={src} alt="" width={w} height={h} style={{ display: 'block', width: '100%', height: 'auto', objectFit: 'cover', ...style }} /> : null;
 }
 
