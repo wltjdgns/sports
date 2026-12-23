@@ -423,7 +423,7 @@
     const k = PITCHES[type], f = FORM_PITCH[P && P.pitchForm];
     return f ? { v: k.v * f.v, bx: f[type][0], bz: f[type][1], dec: k.dec + f.dec } : { v: k.v, bx: k.bx, bz: k.bz, dec: k.dec };
   }
-  const RELEASE = [[0.38, 1.73, 1.72], [0.83, 1.64, 0.94], [0.21, 1.9, 0.71], [0.38, 1.73, 1.72]];
+  const RELEASE = [[0.2, 1.96, 1.69], [0.4, 1.98, 0.93], [0.46, 1.52, 0.53], [0.2, 1.96, 1.69]];
 
   // ---- batting ----
   // how hard a pitcher is to time: movement and speed together

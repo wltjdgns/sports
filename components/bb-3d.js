@@ -357,25 +357,28 @@ const POSE = {
   crouch: pose({ sp: [20, 0, 0], hd: [-10, 0, 0], sL: [-78, 0, -12], eL: [-28, 0, 0], sR: [-15, 0, -12], eR: [-105, 0, 0], hL: [-112, 0, 38], kL: 142, hR: [-112, 0, -38], kR: 142 }),
   bunt: pose({ tw: 62, sp: [26, 18, 0], hd: [-10, 0, 0], sL: [-62, 0, 14], eL: [-38, 0, 0], sR: [-56, 0, -12], eR: [-48, 0, 0], hL: [-34, 0, 14], kL: 48, hR: [-34, 0, -14], kR: 48, bat: [0, 0, 96] }),
 };
-// A delivery, right-handed, from the set to the finish: leg lift, the hands break while the back leg sits, a long stride
-// with the arm cocked, the chest out with the forearm laid back, release, the arm across the body with the back leg
-// kicking up, and the landing. The ball leaves at 0.76.
+// A delivery, right-handed. The arms are given as directions in the trunk's own frame (x to his left, y up the spine,
+// z out of the chest): aL/aR the upper arms, bL/bR the forearms. The stages are the ones a real delivery goes through:
+// set, leg lift, the hands break as the stride starts, foot strike with the elbows level and the forearm up, the chest
+// square to the plate with the forearm laid back, release with the trunk bent forward and tipped to the glove side,
+// the arm finishing across the body over a braced front leg, and the landing. The ball leaves at 0.76.
+const leg = (dx, dy, dz) => { const l = Math.hypot(dx, dy, dz); return [Math.atan2(-dz, -dy) / D, 0, Math.asin(dx / l) / D]; };
 const PITCH = [
-  [0, pose({ tw: -90, hd: [0, 80, 0], sp: [2, 0, 0], sL: [6, -38, -4], eL: [-108, 0, 0], sR: [6, 38, 4], eR: [-108, 0, 0], hL: [-4, 0, 5], kL: 6, hR: [-4, 0, -5], kR: 6 })],
-  [0.26, pose({ tw: -114, hd: [4, 98, 0], sp: [-8, -8, 7], sL: [-34, -40, -4], eL: [-122, 0, 0], sR: [-34, 40, 4], eR: [-122, 0, 0], hL: [-120, 0, -8], kL: 130, hR: [-8, 0, -4], kR: 14 })],
-  [0.43, pose({ tw: -98, fw: 0.3, hd: [0, 86, 0], sp: [4, 0, -8], sL: [-24, 0, 44], eL: [-48, 0, 0], sR: [26, 0, -34], eR: [-36, 0, 0], hL: [-62, 0, 42], kL: 72, hR: [-26, 0, -14], kR: 54 })],
-  [0.58, pose({ tw: -78, fw: 1.0, hd: [0, 74, 0], sp: [2, -6, -18], sL: [-6, 0, 94], eL: [-22, 0, 0], sR: [0, 0, -104], eR: [-10, 0, -72], hL: [-26, 0, 72], kL: 40, hR: [4, 0, -40], kR: 20 })],
-  [0.68, pose({ tw: -12, fw: 1.2, hd: [-6, 12, 0], sp: [-14, -24, -6], sL: [-32, 0, 34], eL: [-126, 0, 0], sR: [8, 0, -100], eR: [74, 0, -28], hL: [-60, 0, 22], kL: 60, hR: [32, 0, -12], kR: 42 })],
-  [0.76, pose({ tw: 10, fw: 1.3, hd: [-18, -24, 0], sp: [8, 28, 6], sL: [-6, 0, 4], eL: [-132, 0, 0], sR: [-178, 0, -10], eR: [-4, 0, 0], hL: [-46, 0, 10], kL: 22, hR: [48, 0, -10], kR: 74 })],
-  [0.87, pose({ tw: 36, fw: 1.36, hd: [-34, -30, 0], sp: [50, 44, -8], sL: [18, 0, 14], eL: [-122, 0, 0], sR: [-58, 0, 50], eR: [-14, 0, 0], hL: [-70, 0, 6], kL: 40, hR: [48, 0, -28], kR: 84 })],
-  [1, pose({ tw: 54, fw: 1.36, hd: [-28, -42, 0], sp: [46, 30, 0], sL: [-12, 0, 22], eL: [-100, 0, 0], sR: [-28, 0, 30], eR: [-44, 0, 0], hL: [-64, 0, 14], kL: 54, hR: [-34, 0, -36], kR: 62 })],
+  [0, pose({ d: 1, tw: -90, hd: [0, 80, 0], sp: [3, 0, 0], aL: [0.15, -0.95, 0.25], bL: [-0.75, 0.35, 0.55], aR: [-0.15, -0.95, 0.25], bR: [0.75, 0.35, 0.55], hL: leg(0.07, -1, 0.04), kL: 5, hR: leg(-0.07, -1, 0.04), kR: 5 })],
+  [0.26, pose({ d: 1, tw: -106, hd: [2, 92, 0], sp: [-4, -6, 6], aL: [0.2, -0.85, 0.48], bL: [-0.62, 0.62, 0.48], aR: [-0.2, -0.85, 0.48], bR: [0.62, 0.62, 0.48], hL: leg(-0.1, -0.12, 1), kL: 118, hR: leg(-0.05, -1, 0.06), kR: 14 })],
+  [0.43, pose({ d: 1, tw: -92, fw: 0.3, hd: [0, 84, 0], sp: [4, -4, 2], aL: [0.5, -0.8, 0.33], bL: [0.72, -0.5, 0.48], aR: [-0.5, -0.86, -0.1], bR: [-0.68, -0.72, -0.15], hL: leg(0.62, -0.7, 0.36), kL: 62, hR: leg(-0.2, -0.95, 0.24), kR: 46 })],
+  [0.58, pose({ d: 1, tw: -60, fw: 0.95, hd: [0, 78, 4], sp: [0, -26, 6], aL: [0.9, 0.08, 0.42], bL: [0.5, -0.25, 0.83], aR: [-0.95, 0.04, -0.3], bR: [-0.2, 0.94, -0.28], hL: leg(0.75, -0.55, 0.36), kL: 44, hR: leg(-0.72, -0.66, -0.2), kR: 18 })],
+  [0.68, pose({ d: 1, tw: 0, fw: 1.15, hd: [4, 8, 0], sp: [-15, -12, -3], aL: [0.38, -0.88, 0.28], bL: [-0.25, 0.6, 0.76], aR: [-0.96, 0.12, -0.24], bR: [-0.12, 0.22, -0.97], hL: leg(0.12, -0.7, 0.7), kL: 52, hR: leg(-0.14, -0.84, -0.52), kR: 52 })],
+  [0.76, pose({ d: 1, tw: 14, fw: 1.26, hd: [-22, -16, 12], sp: [26, 16, -14], aL: [0.32, -0.9, 0.3], bL: [-0.22, 0.68, 0.7], aR: [-0.72, 0.66, 0.2], bR: [-0.62, 0.7, 0.36], hL: leg(0.08, -0.84, 0.54), kL: 26, hR: leg(-0.2, -0.76, -0.62), kR: 70 })],
+  [0.87, pose({ d: 1, tw: 34, fw: 1.3, hd: [-36, -34, 8], sp: [46, 40, -10], aL: [0.32, -0.85, -0.3], bL: [0, 0.62, 0.78], aR: [0.25, -0.76, 0.6], bR: [0.52, -0.7, 0.49], hL: leg(0.05, -0.8, 0.6), kL: 30, hR: leg(-0.55, -0.68, -0.48), kR: 84 })],
+  [1, pose({ d: 1, tw: 48, fw: 1.3, hd: [-22, -40, 0], sp: [34, 20, 0], aL: [0.22, -0.9, 0.38], bL: [-0.1, 0.1, 0.99], aR: [-0.15, -0.9, 0.4], bR: [0.2, -0.3, 0.93], hL: leg(0.18, -0.82, 0.54), kL: 44, hR: leg(-0.46, -0.8, 0.38), kR: 44 })],
 ];
-// Other arms: the cocked, laid-back, release and follow-through keys changed; the high kick changes the lift.
+// Other arms: the foot-strike, laid-back, release and finish keys changed; the high kick changes the lift.
 const vary = (keys, ch) => keys.map((k, i) => [k[0], ch[i] ? { ...k[1], ...ch[i] } : k[1]]);
 const PITCHES = [PITCH,
-  vary(PITCH, { 3: { sp: [8, -6, -14], sR: [10, 0, -88], eR: [-62, 0, 0] }, 4: { sp: [0, -24, 8], sR: [22, 0, -86], eR: [62, 0, 0] }, 5: { sp: [30, 6, 16], hd: [-18, -10, -10], sR: [-62, 0, -80], eR: [-4, 0, 0] }, 6: { sp: [52, 46, 6], sR: [-70, 0, 38] } }),
-  vary(PITCH, { 3: { sp: [26, -6, -26], sR: [30, 0, -64], eR: [-30, 0, 0] }, 4: { sp: [48, -16, -32], sR: [42, 0, -50], eR: [-20, 0, 0] }, 5: { sp: [70, 20, -42], hd: [-46, -10, 26], sR: [-34, 0, -34], eR: [-6, 0, 0], kL: 74 }, 6: { sp: [74, 42, -14], sR: [-106, 0, 12] } }),
-  vary(PITCH, { 1: { sp: [-14, -8, 9], sL: [-152, -20, -8], eL: [-52, 0, 0], sR: [-152, 20, 8], eR: [-52, 0, 0], hL: [-134, 0, -6], kL: 124 } }),
+  vary(PITCH, { 3: { aR: [-0.95, -0.1, -0.3], bR: [-0.6, 0.6, -0.5] }, 4: { sp: [-8, -10, 6], aR: [-0.95, -0.15, -0.25], bR: [-0.35, -0.1, -0.93] }, 5: { sp: [22, 25, 10], hd: [-18, -22, -8], aR: [-0.9, -0.15, 0.4], bR: [-0.75, -0.2, 0.63] }, 6: { sp: [46, 42, 4], aR: [0.3, -0.5, 0.8], bR: [0.6, -0.4, 0.7] } }),
+  vary(PITCH, { 3: { sp: [8, -26, 15], aR: [-0.9, -0.35, -0.25], bR: [-0.7, 0.1, -0.7] }, 4: { sp: [22, -10, 25], aR: [-0.85, -0.45, -0.25], bR: [-0.5, -0.5, -0.7] }, 5: { sp: [44, 20, 30], hd: [-40, -20, -24], aR: [-0.8, -0.5, 0.33], bR: [-0.68, -0.52, 0.52], kL: 50 }, 6: { sp: [54, 40, 10], aR: [0.2, -0.2, 0.95], bR: [0.4, 0.1, 0.9] } }),
+  vary(PITCH, { 1: { sp: [-10, -6, 8], aL: [0.25, 0.85, 0.45], bL: [-0.55, 0.75, 0.35], aR: [-0.25, 0.85, 0.45], bR: [0.55, 0.75, 0.35], hL: leg(-0.12, 0.12, 1), kL: 124 } }),
 ];
 // Batting, right-handed. Four ways to stand in, each with its own load (the weight goes back and the hands with it while the
 // pitch is on its way), then one swing: the hips fire first with the hands still back, contact with the front leg braced
@@ -400,9 +403,18 @@ const SWING = [
   [1, pose({ tw: 114, sd: 0.18, sp: [-4, 80, -8], hd: [0, -112, 0], sR: [-124, 0, 62], eR: [-110, 0, 0], hL: [-8, 0, 16], kL: 6, hR: [20, 0, -10], kR: 70, bat: [-178, 0, 30] })],
 ];
 const smooth = t => t * t * (3 - 2 * t);
+const ARM = ['aL', 'bL', 'aR', 'bR'], unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+function slerp(a, b, t) {
+  a = unit(a); b = unit(b);
+  const d = clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1), w = Math.acos(d), s = Math.sin(w);
+  if (s < 1e-3) return unit(a.map((v, i) => v + (b[i] - v) * t));
+  const ka = Math.sin((1 - t) * w) / s, kb = Math.sin(t * w) / s;
+  return a.map((v, i) => v * ka + b[i] * kb);
+}
 function mix(a, b, t) {
   const o = {};
   for (const k in ZERO) o[k] = Array.isArray(ZERO[k]) ? a[k].map((v, i) => v + (b[k][i] - v) * t) : a[k] + (b[k] - a[k]) * t;
+  if (a.d && b.d) { o.d = 1; for (const k of ARM) o[k] = slerp(a[k], b[k], t); }
   return o;
 }
 function keyed(keys, t) {
@@ -420,7 +432,7 @@ function runPose(t) {
   const a = t * Math.PI * 2, s = Math.sin(a);
   return pose({ sp: [14, 0, 0], hd: [-10, 0, 0], sL: [42 * s, 0, 6], eL: [-86, 0, 0], sR: [-42 * s, 0, -6], eR: [-86, 0, 0], hL: [-12 - 42 * s, 0, 2], kL: 12 + 66 * Math.max(0, Math.cos(a)), hR: [-12 + 42 * s, 0, -2], kR: 12 + 66 * Math.max(0, -Math.cos(a)) });
 }
-const VT = new THREE.Vector3(), VU = new THREE.Vector3();
+const VT = new THREE.Vector3(), VU = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), QI = new THREE.Quaternion();
 // Puts a figure at engine (x, y), turned to face (dx, dy), in the given pose. o: { left, scale, bat, who (the player: height, build), far }
 function place(f, x, y, dx, dy, p, o) {
   const who = o.who || {}, b = SPEC[who.build] ? who.build : 'normal';
@@ -443,7 +455,13 @@ function place(f, x, y, dx, dy, p, o) {
   const sd = p.sd * (left ? -1 : 1);
   f.root.position.set(x + Math.sin(f.yaw) * p.fw + Math.cos(f.yaw) * sd, 0, -y + Math.cos(f.yaw) * p.fw - Math.sin(f.yaw) * sd);
   J.hips.rotation.set(0, p.tw * D, 0);
-  r(J.sp, p.sp); r(J.hd, p.hd); r(J.sL, p.sL, sp); r(J.eL, p.eL); r(J.sR, p.sR, -sp); r(J.eR, p.eR); r(J.hL, p.hL); r(J.hR, p.hR); r(J.bat, p.bat);
+  r(J.sp, p.sp); r(J.hd, p.hd); r(J.hL, p.hL); r(J.hR, p.hR); r(J.bat, p.bat);
+  if (p.d) {
+    for (const s of ['L', 'R']) {
+      const a = VT.fromArray(unit(p['a' + s])), q = J['s' + s].quaternion.setFromUnitVectors(DOWN, a);
+      J['e' + s].quaternion.setFromUnitVectors(DOWN, VU.fromArray(unit(p['b' + s])).applyQuaternion(QI.copy(q).invert()));
+    }
+  } else { r(J.sL, p.sL, sp); r(J.eL, p.eL); r(J.sR, p.sR, -sp); r(J.eR, p.eR); }
   J.kL.rotation.x = p.kL * D; J.kR.rotation.x = p.kR * D;
   g.bat.visible = g.helmet.visible = !!o.bat; g.glove.visible = !o.bat;
   // outlines are too thin to see from the far camera
