@@ -573,7 +573,7 @@ function BD_drawPitch(ctx, c, s, m, o) {
   }
   if (!o.user) return;
   if (s.userFields && s.phase === 'pitch' && sel && sel.stage !== 'windup') {
-    const P = ft.pitchers[s.mound[s.fldSide]], kind = R.PITCHES[sel.type], hand = P.throws === 'L' ? -1 : 1, col = BD_PITCH_COL[sel.type] || '#ffffff';
+    const P = ft.pitchers[s.mound[s.fldSide]], kind = R.breakOf(P, sel.type), hand = P.throws === 'L' ? -1 : 1, col = BD_PITCH_COL[sel.type] || '#ffffff';
     const p = zp(sel.x, sel.y), from = BD_pt(c, sel.x * Z.halfW - kind.bx * hand * 1.6, 0, Z.midZ + sel.y * Z.halfH - kind.bz * 1.6), rr = 0.09 * k4;
     // dashed lead-in: the side the pitch bends in from
     ctx.strokeStyle = col;

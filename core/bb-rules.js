@@ -335,9 +335,10 @@
     const ve = stat(P, 'velo'), kmh = Math.round((ve <= 100 ? 118 + ve * 0.36 : 154 + (ve - 100) * 0.52) * k.v * (1 - 0.06 * f));
     const move = 0.6 + stat(P, 'stuff') * 0.008;
     const t1 = s.tick + Math.max(15, Math.round(((RUBBER - 1.6) / ((kmh / 3.6) * 0.94) / DT) * FLIGHT_SLOW));
+    const bk = breakOf(P, sel.type);
     // where the hand lets go, by throwing form (over, side, under, high kick) and the pitcher's height: [off to the side, in front of the rubber, up]
     const rel = RELEASE[P.pitchForm] ? RELEASE[P.pitchForm].map(v => (v * clamp(+P.height || 180, 160, 205)) / 180) : RELEASE[0];
-    s.pitch = { type: sel.type, kmh, t0: s.tick, t1, from: { x: -rel[0] * hand, y: RUBBER - rel[1], z: rel[2] }, to: { x: px * ZONE.halfW, z: ZONE.midZ + py * ZONE.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };
+    s.pitch = { type: sel.type, kmh, t0: s.tick, t1, from: { x: -rel[0] * hand, y: RUBBER - rel[1], z: rel[2] }, to: { x: px * ZONE.halfW, z: ZONE.midZ + py * ZONE.halfH }, brk: { x: bk.bx * hand * move, z: bk.bz * move }, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };
     pitLine(s).np++;
     s.phase = 'flight';
     s.ball.mode = 'pitch';
@@ -406,6 +407,12 @@
     if (c.press) { sel.err = Math.min(1, Math.abs(sel.gauge - SWEET) * 2); windup(s); }
   }
 
+  // A lower arm turns the spin: what drops from over the top sweeps sideways from the side and holds its height from below.
+  const SLOT = [0, 42, 78, 0];
+  function breakOf(P, type) {
+    const k = PITCHES[type], a = ((SLOT[P && P.pitchForm] || 0) * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
+    return { bx: k.bx * c - k.bz * sn, bz: k.bx * sn + k.bz * c };
+  }
   const RELEASE = [[0.46, 1.56, 1.73], [0.86, 1.46, 0.93], [0.19, 1.69, 0.65], [0.46, 1.56, 1.73]];
 
   // ---- batting ----
@@ -1016,7 +1023,7 @@
 
   const snapshot = s => JSON.parse(JSON.stringify(s));
 
-  const api = { FLIGHT_SLOW, DT_MS: DT * 1000, BASES, ZONE, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, runnerXY, fenceAt, fatigue };
+  const api = { FLIGHT_SLOW, DT_MS: DT * 1000, BASES, ZONE, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, runnerXY, fenceAt, fatigue, breakOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BBRules = api;
 })(typeof window !== 'undefined' ? window : globalThis);
