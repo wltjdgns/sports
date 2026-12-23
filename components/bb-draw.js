@@ -58,8 +58,8 @@ function BD_pitchCam(W, H, top, bottom) {
   const avail = Math.max(120, H - top - bottom), F = Math.min(W * 1.76, avail * 1.5);
   return BD_cam(-4, 1.5, 0, F, W / 2, top + avail * 0.38);
 }
-function BD_zoneFromScreen(c, sx, sy) {
-  const Z = BBRules.ZONE, a = BD_pt(c, -Z.halfW, 0, Z.midZ + Z.halfH), b = BD_pt(c, Z.halfW, 0, Z.midZ - Z.halfH);
+function BD_zoneFromScreen(c, sx, sy, zone) {
+  const Z = zone || BBRules.ZONE, a = BD_pt(c, -Z.halfW, 0, Z.midZ + Z.halfH), b = BD_pt(c, Z.halfW, 0, Z.midZ - Z.halfH);
   return { x: -1 + (2 * (sx - a[0])) / (b[0] - a[0]), y: 1 - (2 * (sy - a[1])) / (b[1] - a[1]) };
 }
 // Behind the pitcher through a long lens: the world is turned half round so the same camera maths looks at home.
@@ -479,7 +479,7 @@ const BD_frac = s => s.tick + s.acc / 20000;
 // ---- behind the catcher ----
 // o.user: draw the user's aids (aim ring when batting, target and gauge when pitching)
 function BD_drawPitch(ctx, c, s, m, o) {
-  const R = BBRules, Z = R.ZONE, bt = s.teams[s.batSide], ft = s.teams[s.fldSide], sel = s.sel, k4 = c.F / BD_pt(c, 0, 0, Z.midZ)[2], now = o.now;
+  const R = BBRules, Z = s.zone || R.ZONE, bt = s.teams[s.batSide], ft = s.teams[s.fldSide], sel = s.sel, k4 = c.F / BD_pt(c, 0, 0, Z.midZ)[2], now = o.now;
   const zp = (zx, zy) => BD_pt(c, zx * Z.halfW, 0, Z.midZ + zy * Z.halfH);
   // the defence and the runners far away, at true size
   const far = [];

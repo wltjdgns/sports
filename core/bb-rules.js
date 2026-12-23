@@ -72,7 +72,7 @@
 //   batSide, fldSide ('home' | 'away'), userBats, userFields, user, auto, assist
 //   batter (index into teams[batSide].lineup), mound { home, away } (index into pitchers), order { home, away }
 //   used { home, away } (pitcher indexes that have appeared), key (= keyMoment), fast, pvp, wait, waited
-//   teams { home, away }, zone (= ZONE), result ({ winner: 'home' | 'away' | 'draw' } when final)
+//   teams { home, away }, zone (ZONE fitted to the batter's height), result ({ winner: 'home' | 'away' | 'draw' } when final)
 //   bases [i | null x3]: lineup index of the runner standing on first, second, third (valid between plays)
 //   runners [{ i, from, p, target, x, y, spd, forceTo, ret, steal, out, scored }]: p is the position along the
 //       base path (0 home, 1 first .. 4 home again; runners lead off a little before the pitch), from the base
@@ -274,6 +274,9 @@
     s.balls = s.strikes = 0;
     s.paDone = false;
     s.batter = s.order[s.batSide];
+    // the zone goes with the batter: a taller one has a higher and taller zone, the width is the plate's
+    const zk = clamp(+batterOf(s).height || 180, 160, 205) / 180;
+    s.zone = { halfW: ZONE.halfW, midZ: ZONE.midZ * zk, halfH: ZONE.halfH * zk, aimMax: ZONE.aimMax };
     if (!s.userFields && !s.pvp && fatigue(s) >= 0.6) relieve(s);
     emit(s, 'batter', { side: s.batSide, i: s.batter });
     s.key = findKey(s);
@@ -336,8 +339,8 @@
     const move = 0.6 + stat(P, 'stuff') * 0.008;
     const t1 = s.tick + Math.max(15, Math.round(((RUBBER - 1.6) / ((kmh / 3.6) * 0.94) / DT) * FLIGHT_SLOW));
     // where the hand lets go, by throwing form (over, side, under, high kick) and the pitcher's height: [off to the side, in front of the rubber, up]
-    const rel = RELEASE[P.pitchForm] ? RELEASE[P.pitchForm].map(v => (v * clamp(+P.height || 180, 160, 205)) / 180) : RELEASE[0];
-    s.pitch = { type: sel.type, kmh, t0: s.tick, t1, from: { x: -rel[0] * hand, y: RUBBER - rel[1], z: rel[2] }, to: { x: px * ZONE.halfW, z: ZONE.midZ + py * ZONE.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, dec: k.dec, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };
+    const rel = (RELEASE[P.pitchForm] || RELEASE[0]).map(v => (v * clamp(+P.height || 180, 160, 205)) / 180);
+    s.pitch = { type: sel.type, kmh, t0: s.tick, t1, from: { x: -rel[0] * hand, y: RUBBER - rel[1], z: rel[2] }, to: { x: px * s.zone.halfW, z: s.zone.midZ + py * s.zone.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, dec: k.dec, px, py, strike: Math.abs(px) <= 1 && Math.abs(py) <= 1 };
     pitLine(s).np++;
     s.phase = 'flight';
     s.ball.mode = 'pitch';

@@ -451,7 +451,7 @@ function BBMatch(props) {
   const aimAt = e => {
     const c = G.model.pcam, r = e.currentTarget.getBoundingClientRect();
     if (!c || h.view !== 'pitch' || (h.role !== 'bat' && h.role !== 'pitch')) return;
-    G.aim = BD_zoneFromScreen(c, e.clientX - r.left, e.clientY - r.top);
+    G.aim = BD_zoneFromScreen(c, e.clientX - r.left, e.clientY - r.top, G.s.zone);
   };
   const endAim = () => { G.aim = null; };
   const card = (code, take) => {
