@@ -393,8 +393,8 @@
     const ve = stat(P, 'velo'), kmh = Math.round((ve <= 100 ? 118 + ve * 0.36 : 154 + (ve - 100) * 0.52) * k.v * (1 - 0.06 * f));
     const move = 0.6 + stat(P, 'stuff') * 0.008;
     const t1 = s.tick + Math.max(15, Math.round(((RUBBER - 1.6) / ((kmh / 3.6) * 0.94) / DT) * FLIGHT_SLOW));
-    // where the hand lets go, by throwing form (over, side, under, high kick) and the pitcher's height: [off to the side, in front of the rubber, up]
-    const rel = (RELEASE[P.pitchForm] || RELEASE[0]).map(v => (v * clamp(+P.height || 180, 160, 205)) / 180);
+    // where the hand lets go: by throwing form and build, scaled by the pitcher's height
+    const forms = RELEASE[P.pitchForm] || RELEASE[0], rel = (forms[P.build] || forms.normal).map(v => (v * clamp(+P.height || 180, 160, 205)) / 180);
     const tc = s.tick + (t1 - s.tick) * (1 - CONTACT_Y / (RUBBER - rel[1]));
     s.pitch = { type: sel.type, kmh, t0: s.tick, t1, tc, tp: tc - SWING_T, from: { x: -rel[0] * hand, y: RUBBER - rel[1], z: rel[2] }, to: { x: px * s.zone.halfW, z: s.zone.midZ + py * s.zone.halfH }, brk: { x: k.bx * hand * move, z: k.bz * move }, dec: k.dec, px, py, strike: false };
     if (kn) {
@@ -492,7 +492,15 @@
     const k = PITCHES[type], f = FORM_PITCH[P && P.pitchForm];
     return f ? { v: k.v * f.v, bx: f[type][0], bz: f[type][1], dec: k.dec + f.dec } : { v: k.v, bx: k.bx, bz: k.bz, dec: k.dec };
   }
-  const RELEASE = [[0.2, 1.96, 1.69], [0.44, 2.01, 1.27], [0.29, 1.89, 0.23], [0.03, 2.08, 1.78]];
+  // The hand at the moment of release for a man of 180 cm, by throwing form (over, side, under, high kick) and build:
+  // [off to the arm side, in front of the rubber, up]. Read off the drawn figure (bb-3d.js, the delivery at 0.76) so the
+  // ball leaves from the hand; measure again if the figure or a delivery changes.
+  const RELEASE = [
+    { slim: [0.19, 1.94, 1.6], normal: [0.25, 2, 1.61], big: [0.25, 2, 1.59] },
+    { slim: [0.42, 1.99, 1.17], normal: [0.48, 2.04, 1.16], big: [0.49, 2.05, 1.14] },
+    { slim: [0.26, 1.84, 0.18], normal: [0.33, 1.86, 0.14], big: [0.33, 1.87, 0.12] },
+    { slim: [0.01, 2.06, 1.68], normal: [0.06, 2.12, 1.71], big: [0.06, 2.12, 1.68] },
+  ];
 
   // ---- batting ----
   // how hard a pitcher is to time: movement and speed together
@@ -1124,7 +1132,7 @@
 
   const snapshot = s => JSON.parse(JSON.stringify(s));
 
-  const api = { FLIGHT_SLOW, DT_MS: DT * 1000, BASES, ZONE, PLATE, BALL_R, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, aimFor, substitute, stamina, runnerXY, fenceAt, fatigue, breakOf };
+  const api = { FLIGHT_SLOW, DT_MS: DT * 1000, BASES, ZONE, PLATE, BALL_R, RELEASE, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, aimFor, substitute, stamina, runnerXY, fenceAt, fatigue, breakOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BBRules = api;
 })(typeof window !== 'undefined' ? window : globalThis);

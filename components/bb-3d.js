@@ -758,6 +758,8 @@ function render(host, W, H, dpr, s, m, o) {
         const step = backStep(now / 460, m.pd.p.fw * (1 - smooth(clamp((back - 0.1) / 0.7, 0, 1))));
         pp = back < 0.22 ? mix(m.pd.p, step, smooth(back / 0.22)) : back < 0.72 ? step : mix(step, pp, smooth((back - 0.72) / 0.28));
       } else { m.pd = null; pp.sp[0] += Math.sin(now / 700) * 1.4; }
+      // a taller man strides further: the engine lets the ball go from where this hand is (BBRules.RELEASE), scaled by height the same way
+      pp.fw *= clamp(+(P && P.height) || 180, 160, 205) / 180;
       return put('f0', ft, s.fldSide, P, f.x, f.y, [0, 0], pp, { left: P && P.throws === 'L' });
     }
     const left = P && P.throws === 'L', idle = moving ? runPose((now / 420) % 1) : i === 1 ? POSE.crouch : POSE.ready;
