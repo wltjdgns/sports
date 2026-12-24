@@ -66,7 +66,7 @@ function BP_EventTeam({ team, edit, onBack }) {
 // onPlay({ roomId, host, home, away, innings, seed, userSide, net })
 function BS_Pvp({ club, user, onBack, onPlay }) {
   const [saved, setSaved] = React.useState(BP_readSaved);
-  const [choice, setChoice] = React.useState('me');
+  const [choice, setChoice] = React.useState(club ? 'me' : BBClub.EVENT_TIERS[0]);
   const [editing, setEditing] = React.useState(false);
   const [innings, setInnings] = React.useState(1);
   const [code, setCode] = React.useState('');
@@ -116,7 +116,7 @@ function BS_Pvp({ club, user, onBack, onPlay }) {
     return (
       <BS_Page width={440}>
         <BS_Header title="친구 대결" onBack={onBack} />
-        <div style={{ ...BS_card, padding: 16 }}><p style={BS_note}>친구 대결은 로그인하거나 게스트로 시작한 뒤에 할 수 있어요. 홈 화면 아래에서 고를 수 있습니다.</p></div>
+        <div style={{ ...BS_card, padding: 16 }}><p style={BS_note}>친구 대결은 로그인하거나 게스트로 시작한 뒤에 할 수 있어요. 메인 화면 아래에서 고를 수 있습니다.</p></div>
       </BS_Page>
     );
   }
@@ -152,7 +152,7 @@ function BS_Pvp({ club, user, onBack, onPlay }) {
       </BS_Page>
     );
   }
-  const options = [['me', club], ...BBClub.EVENT_TIERS.map(t => [t, BBClub.eventTeam(t, saved[t])])];
+  const options = [...(club ? [['me', club]] : []), ...BBClub.EVENT_TIERS.map(t => [t, BBClub.eventTeam(t, saved[t])])];
   return (
     <BS_Page width={560}>
       <BS_Header title="친구 대결" onBack={onBack} />

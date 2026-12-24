@@ -516,7 +516,71 @@ function BS_Versus({ away, home, score }) {
   );
 }
 
-function BS_Home({ club, account, go, onStart, onNextSeason }) {
+// The first screen: which way to play. club may be null (none made yet).
+const BS_RIVAL = { color: '#c0392b', color2: '#fff' };
+function BS_Main({ club, account, go, onCreate }) {
+  const team = club || { color: BS_COLORS[0], color2: '#fff' };
+  const bat = club ? club.lineup[3] : { number: 7 }, pit = club ? club.pitchers[0] : { number: 1 };
+  const next = club && BBClub.nextGame(club);
+  const shot = { height: '100%' };
+  const modes = [
+    ['club', '구단 육성', 'PvE', `선수단 ${BBClub.BENCH + BBClub.PITCHERS + 9}명을 운영해 ${BS_league(0)}에서 ${BS_league(BBClub.LEAGUES.length - 1)}까지 올라갑니다.`,
+      !club ? '아직 구단이 없어요' : `${club.name} · ${BS_league(club.season.lg)} ${BS_rank(club).rank}위 · ${next ? `다음 경기 ${next.day}/${BBClub.GAME_DAYS}일차` : '시즌 종료'}`,
+      club ? '이어하기' : '구단 만들기', () => (club ? go('home') : onCreate()),
+      <BS_Shot kind="park" team={team} w={520} h={220} style={shot} />],
+    ['solo', '선수 육성', 'PvE', '선수 한 명을 만들어 신인부터 키웁니다.', '준비 중인 모드예요', '준비 중', null,
+      <BS_Shot kind="player" team={team} number={bat.number} who={bat} w={520} h={220} style={shot} />],
+    ['pvp', '친구 대결', 'PvP', '방 코드로 만나는 1:1 실시간 경기 · 1~3이닝', `${club ? '내 구단 또는 ' : ''}이벤트 팀(전력 ${BBClub.EVENT_TIERS.join(' · ')})`, '방 만들기', () => go('pvp'),
+      <span style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', height: '100%' }}>
+        <BS_Shot kind="player" team={team} number={pit.number} pitcher who={pit} w={240} h={220} style={shot} />
+        <BS_Shot kind="player" team={BS_RIVAL} number={27} left w={240} h={220} style={shot} />
+      </span>],
+  ];
+  const tag = (text, color) => <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: '0.04em', color, border: `1px solid ${color}`, borderRadius: 6, padding: '1px 6px', whiteSpace: 'nowrap' }}>{text}</span>;
+  const head = (title, sub) => (
+    <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 6 }}>
+      <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.01em' }}>{title}</span>
+      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-mute)' }}>{sub}</span>
+    </div>
+  );
+  // the banners keep their night colours in both themes: the picture behind them is always the lit ground
+  const banner = ([id, title, kind, text, state, cta, run, pic]) => (
+    <button key={id} data-mode={id} disabled={!run} onClick={run || undefined} style={{
+      position: 'relative', display: 'block', width: '100%', minHeight: id === 'club' ? 150 : 130, padding: 0, borderRadius: 14, overflow: 'hidden', textAlign: 'left',
+      background: '#090F17', color: '#EEF2F6', border: `1px solid ${id === 'club' ? 'var(--grass)' : 'var(--hairline)'}`, fontFamily: 'inherit', cursor: run ? 'pointer' : 'default', touchAction: 'manipulation',
+    }}>
+      <span style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: '58%', opacity: run ? 1 : 0.45 }}>{pic}</span>
+      <span style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, #090F17 0%, #090F17 42%, rgba(9,15,23,0.6) 60%, rgba(9,15,23,0) 82%)' }} />
+      <span style={{ position: 'relative', boxSizing: 'border-box', padding: '14px 16px', width: 'min(60%, 400px)', display: 'flex', flexDirection: 'column', gap: 5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 23, fontWeight: 800, letterSpacing: '-0.02em', marginRight: 2 }}>{title}</span>
+          {tag(kind, kind === 'PvP' ? '#D98A4E' : '#C5CFDA')}
+        </span>
+        <span style={{ fontSize: 14, color: '#C5CFDA', wordBreak: 'keep-all' }}>{text}</span>
+        <span data-mode-state style={{ fontSize: 13, color: '#93A1B2', wordBreak: 'keep-all', ...BS_tnum }}>{state}</span>
+        <span style={{
+          alignSelf: 'flex-start', marginTop: 6, padding: '9px 16px', borderRadius: 10, fontSize: 15, fontWeight: 800, whiteSpace: 'nowrap', opacity: run ? 1 : 0.6,
+          background: id === 'club' ? 'var(--accent)' : '#20303F', color: id === 'club' ? 'var(--accent-ink)' : '#EEF2F6', border: '1px solid ' + (id === 'club' ? 'var(--accent)' : '#2E3F52'),
+        }}>{cta}{run ? ' ›' : ''}</span>
+      </span>
+    </button>
+  );
+  return (
+    <BS_Page width={760}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <h1 style={{ flex: 1, margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: '-0.03em', whiteSpace: 'nowrap' }}>풀카운트 <span style={{ color: 'var(--accent)' }}>야구</span></h1>
+        <CoinPill />
+      </div>
+      {head('싱글 플레이', '혼자서 · 컴퓨터 상대')}
+      {modes.slice(0, 2).map(banner)}
+      {head('멀티 플레이', '친구와 1:1')}
+      {banner(modes[2])}
+      <div style={{ marginTop: 8 }}><BS_Account {...account} /></div>
+    </BS_Page>
+  );
+}
+
+function BS_Home({ club, go, onStart, onNextSeason }) {
   const [sheet, setSheet] = React.useState(false);
   const next = BBClub.nextGame(club);
   const { rank, row } = BS_rank(club);
@@ -525,9 +589,10 @@ function BS_Home({ club, account, go, onStart, onNextSeason }) {
   const sp = club.pitchers[0], spTired = BBClub.energy(sp) < BS_TIRED, spDown = BBClub.condition(club, sp) < 0;
   const tired = club.lineup.filter(p => BBClub.energy(p) < BS_TIRED).length;
   const menu = [['roster', '선수단', '능력치, 타순, 교체'], ['standings', '순위표', `${league} ${rank}위`], ['schedule', '일정', `${club.season.day} / ${BBClub.GAME_DAYS} 경기`],
-    ['records', '기록실', '개인 순위, 역대 시즌'], ['settings', '설정', '구단, 코인 교환'], ['pvp', '친구 대결', '1~3이닝 PvP']];
+    ['records', '기록실', '개인 순위, 역대 시즌'], ['settings', '설정', '구단, 코인 교환']];
   return (
     <BS_Page width={920}>
+      <BS_Header title="구단 육성" onBack={() => go('main')} />
       <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--hairline)' }}><BS_Shot kind="park" team={club} w={920} h={300} style={{ aspectRatio: '920 / 300' }} /></div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <BS_Badge team={club} size={52} />
@@ -578,8 +643,8 @@ function BS_Home({ club, account, go, onStart, onNextSeason }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             {menu.map(([id, title, text]) => (
-              <button key={id} data-go={id} data-pvp={id === 'pvp' || undefined} onClick={() => go(id)} style={{
-                ...BS_card, padding: '12px 14px', minHeight: 68, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--ink)', touchAction: 'manipulation',
+              <button key={id} data-go={id} onClick={() => go(id)} style={{
+                ...BS_card, padding: '12px 14px', minHeight: 68, gridColumn: id === 'roster' ? '1 / -1' : undefined, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--ink)', touchAction: 'manipulation',
               }}>
                 <span style={{ display: 'block', fontSize: 17, fontWeight: 800 }}>{title}</span>
                 <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-mute)', marginTop: 3, ...BS_tnum }}>{text}</span>
@@ -590,7 +655,6 @@ function BS_Home({ club, account, go, onStart, onNextSeason }) {
         </div>
       </div>
 
-      <div style={{ marginTop: 8 }}><BS_Account {...account} /></div>
       <AdSlot place="main" style={{ marginTop: 8 }} />
       {sheet && <BS_StartSheet club={club} onClose={() => setSheet(false)} onStart={onStart} />}
     </BS_Page>
