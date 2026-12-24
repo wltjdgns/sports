@@ -4,7 +4,7 @@
 // Feedback for the last edit; the element stays in the page so screen readers hear the change.
 // float: stays in view at the top of a long screen
 function BS_Msg({ msg, float }) {
-  const pin = float ? { position: 'sticky', top: 8, zIndex: 2, padding: '8px 12px', borderRadius: 10, background: 'var(--paper-raise)', border: '1px solid var(--hairline)' } : null;
+  const pin = float ? { position: 'sticky', top: 8, zIndex: 2, padding: '8px 12px', borderRadius: 6, background: 'var(--paper-raise)', border: '1px solid var(--hairline)' } : null;
   return (
     <p data-msg={msg ? (msg.bad ? 'bad' : 'ok') : 'none'} role="status" style={{ ...BS_note, ...pin, fontWeight: 600, display: msg ? 'block' : 'none', color: msg && msg.bad ? 'var(--danger)' : 'var(--good)' }}>
       {msg ? msg.text : ''}
@@ -12,16 +12,116 @@ function BS_Msg({ msg, float }) {
   );
 }
 
+// One player as a small plate: on the field picture, in the rotation, on the bench.
+// top: what stands over the name (batting order and position, or the turn in the rotation)
+function BS_Chip({ club, p, top, resting, onClick }) {
+  const e = BBClub.energy(p), tired = !resting && e < BS_TIRED, [word, color, mark] = BS_COND[BBClub.condition(club, p) + 2];
+  return (
+    <button data-player={p.id} data-tired={tired || undefined} onClick={onClick} aria-label={`${p.name}, 종합 ${BS_overall(p)}, 체력 ${e}, 컨디션 ${word}`} style={{
+      display: 'flex', flexDirection: 'column', gap: 3, width: '100%', minWidth: 0, padding: '6px 7px 7px', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', boxSizing: 'border-box',
+      background: 'var(--paper-warm)', color: 'var(--ink)', border: '1px solid var(--hairline)', borderTop: `3px solid ${tired ? 'var(--danger)' : club.color}`, borderRadius: 4, touchAction: 'manipulation',
+    }}>
+      <span style={{ display: 'flex', alignItems: 'baseline', gap: 4, fontSize: 12, fontWeight: 700, color: 'var(--ink-mute)', whiteSpace: 'nowrap' }}>{top}</span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 3, minWidth: 0 }}>
+        <span style={{ fontSize: 15, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
+        {mark && <span aria-hidden="true" style={{ fontSize: 9, letterSpacing: '-0.1em', color, flexShrink: 0 }}>{mark}</span>}
+      </span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+        <span data-overall style={{ ...BS_digits, fontSize: 20 }}>{BS_overall(p)}</span>
+        <span style={{ flex: 1, height: 4, background: 'var(--hairline)' }}><span style={{ display: 'block', height: '100%', width: e + '%', background: BS_energyColor(e) }} /></span>
+        <span data-energy={e} style={{ ...BS_digits, fontSize: 14, color: e < BS_TIRED ? BS_energyColor(e) : 'var(--ink-soft)' }}>{e}</span>
+      </span>
+    </button>
+  );
+}
+
+// Where each of the nine stands, in % of the field picture (DH waits beside the plate, the next starter is on the mound).
+const BS_SPOT = { LF: [17, 21], CF: [50, 11], RF: [83, 21], SS: [33, 41], '2B': [67, 41], '3B': [15, 62], '1B': [85, 62], P: [50, 60], C: [50, 89], DH: [85, 90] };
+
+function BS_Field({ club, onPick }) {
+  const plate = (p, top, resting) => {
+    const [x, y] = BS_SPOT[p.pos];
+    return <div key={p.id} style={{ position: 'absolute', left: x + '%', top: y + '%', width: '27.5%', transform: 'translate(-50%, -50%)' }}><BS_Chip club={club} p={p} top={top} resting={resting} onClick={() => onPick(p.id)} /></div>;
+  };
+  const order = i => <span style={{ ...BS_digits, fontSize: 15, color: 'var(--accent)' }}>{i + 1}</span>;
+  return (
+    <div data-list="lineup" style={{ position: 'relative', aspectRatio: '100 / 111', borderRadius: 6, overflow: 'hidden', background: 'var(--paper-dark)' }}>
+      <svg viewBox="0 0 100 108" preserveAspectRatio="none" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.6 }}>
+        <path d="M50 102 L2 49 Q50 -24 98 49 Z" fill="var(--grass-dark)" />
+        <path d="M50 100 L24 72 L50 44 L76 72 Z" fill="var(--clay-dark)" />
+        <path d="M50 92 L32 72 L50 52 L68 72 Z" fill="var(--grass-dark)" />
+        <circle cx="50" cy="72" r="4.5" fill="var(--clay-dark)" />
+        <path d="M50 100 L3 48 M50 100 L97 48" stroke="var(--chalk)" strokeWidth="0.5" fill="none" />
+        {[[50, 100], [70.5, 72], [50, 46.5], [29.5, 72]].map(([x, y]) => <rect key={x + ':' + y} x={x - 1.3} y={y - 1.3} width="2.6" height="2.6" fill="var(--chalk)" transform={`rotate(45 ${x} ${y})`} />)}
+      </svg>
+      {club.lineup.map((p, i) => plate(p, <>{order(i)}{BS_POS_SHORT[p.pos]}</>))}
+      {plate(club.pitchers[0], <span style={{ color: 'var(--accent)' }}>다음 선발</span>, true)}
+    </div>
+  );
+}
+
+let BS_rosterTab = 'bat';
 function BS_Roster({ club, go, onPick, act }) {
   const [msg, setMsg] = React.useState(null);
+  const [tab, setTabState] = React.useState(BS_rosterTab);
+  const setTab = t => { BS_rosterTab = t; setTabState(t); setMsg(null); };
   const best = () => { const n = act(c => BBClub.bestLineup(c)); setMsg({ text: n ? `타자 ${n}명을 바꿨어요. 지친 선수는 쉬고 오늘 상태가 좋은 선수가 나갑니다.` : '지금 타순이 오늘 가장 좋은 구성이에요.' }); };
+  const R = BBClub.ROTATION, low = p => BBClub.energy(p) < BS_TIRED;
+  const four = { display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 };
+  const order = i => <span style={{ ...BS_digits, fontSize: 15, color: 'var(--accent)' }}>{i + 1}</span>;
   return (
     <BS_Page>
       <BS_Header title="선수단" onBack={() => go('home')} right={<BS_Funds value={club.funds} />} />
-      <p style={BS_note}>선수를 누르면 능력치를 올리고, 쉬게 하거나 자리를 바꿀 수 있어요. 체력이 {BS_TIRED} 아래인 타자는 능력이 떨어지고, 투수는 체력만큼만 찬 팔로 나옵니다.</p>
-      {act && <BS_Button variant="secondary" data-action="best-lineup" onClick={best}>추천 라인업으로 바꾸기</BS_Button>}
+      <BS_Tabs name="roster" value={tab} onChange={setTab} options={[['bat', `타자 ${club.lineup.length + club.bench.length}`, club.lineup.some(low)], ['pit', `투수 ${club.pitchers.length}`, low(club.pitchers[0])]]} />
       <BS_Msg msg={msg} />
-      <BS_RosterList club={club} onPick={onPick} />
+      {tab === 'bat' ? (
+        <>
+          <BS_Field club={club} onPick={onPick} />
+          <p style={{ ...BS_note, fontSize: 13 }}>큰 숫자는 종합, 막대와 작은 숫자는 체력({BS_TIRED} 아래면 능력이 떨어집니다), ▲▼는 오늘 컨디션. 선수를 누르면 육성, 휴식, 교체를 할 수 있어요.</p>
+          {act && <BS_Button variant="secondary" data-action="best-lineup" onClick={best}>추천 라인업으로 바꾸기</BS_Button>}
+          <div data-list="bench" style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
+            <BS_Sec title="후보" right={club.bench.length + '명 · 쉬는 동안 체력 회복'} />
+            <div style={four}>{club.bench.map(p => <BS_Chip key={p.id} club={club} p={p} top="후보" resting onClick={() => onPick(p.id)} />)}</div>
+          </div>
+          <div data-list="order" style={{ display: 'flex', flexDirection: 'column', marginTop: 12 }}>
+            <BS_Sec title="타순" right="수비 위치" />
+            {club.lineup.map((p, i) => (
+              <button key={p.id} onClick={() => onPick(p.id)} style={{
+                display: 'grid', gridTemplateColumns: '26px minmax(0, 1fr) auto 34px', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 4px', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
+                background: 'transparent', color: 'var(--ink)', border: 0, borderBottom: '1px solid var(--hairline)', touchAction: 'manipulation',
+              }}>
+                <span style={{ ...BS_digits, fontSize: 20, color: 'var(--accent)', textAlign: 'center' }}>{i + 1}</span>
+                <span style={{ fontSize: 16, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
+                <span style={{ fontSize: 14, color: 'var(--ink-soft)' }}>{BS_POS[p.pos]}</span>
+                <span style={{ ...BS_digits, fontSize: 20, textAlign: 'right' }}>{BS_overall(p)}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <div data-list="rotation" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <BS_Sec title="선발 로테이션" right="던진 투수는 맨 뒤로 갑니다" />
+            <div style={four}>
+              {club.pitchers.slice(0, R).map((p, i) => (
+                <div key={p.id} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+                  <span style={{ fontSize: 13, fontWeight: 800, color: i ? 'var(--ink-soft)' : 'var(--accent)', whiteSpace: 'nowrap' }}>{i ? `${i + 1}번째` : '다음 경기'}</span>
+                  <span aria-hidden="true" style={{ position: 'relative', height: 10 }}>
+                    <span style={{ position: 'absolute', left: 0, right: i < R - 1 ? -6 : 0, top: 4, height: 2, background: 'var(--hairline)' }} />
+                    <span style={{ position: 'absolute', left: 0, top: 0, width: 10, height: 10, borderRadius: '50%', background: i ? 'var(--ink-mute)' : 'var(--accent)' }} />
+                  </span>
+                  <BS_Chip club={club} p={p} top={<>{order(i)}선발</>} resting={i > 0} onClick={() => onPick(p.id)} />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div data-list="bullpen" style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16 }}>
+            <BS_Sec title="불펜" right="체력이 많이 남은 투수부터 나옵니다" />
+            <div style={four}>{club.pitchers.slice(R).map(p => <BS_Chip key={p.id} club={club} p={p} top="불펜" onClick={() => onPick(p.id)} />)}</div>
+          </div>
+          <p style={{ ...BS_note, fontSize: 13 }}>큰 숫자는 종합, 막대와 작은 숫자는 체력입니다. 투수는 체력만큼만 찬 팔로 나오고, 선발은 던진 뒤 세 경기를 쉬면 회복합니다. 투수를 누르면 순서를 바꾸거나 쿠폰을 쓸 수 있어요.</p>
+        </>
+      )}
     </BS_Page>
   );
 }
@@ -29,17 +129,17 @@ function BS_Roster({ club, go, onPick, act }) {
 function BS_StatRow({ player, stat, funds, onUp }) {
   const value = player[stat], cost = BBClub.upgradeCost(player, stat);
   return (
-    <div data-stat={stat} style={{ display: 'grid', gridTemplateColumns: '44px minmax(0, 1fr) 28px 92px 48px', alignItems: 'center', gap: 6, minHeight: 48 }}>
-      <span style={{ fontSize: 15, fontWeight: 700 }}>{BS_STAT[stat]}</span>
-      <span role="img" aria-label={`${BS_STAT[stat]} ${value}`} style={{ height: 10, borderRadius: 5, background: 'var(--paper)', overflow: 'hidden', border: '1px solid var(--hairline)' }}>
-        <span style={{ display: 'block', height: '100%', width: (value / BBClub.MAX_STAT) * 100 + '%', background: value >= 100 ? 'var(--coin)' : value >= 60 ? 'var(--accent)' : 'var(--grass-dark)' }} />
+    <div data-stat={stat} style={{ display: 'grid', gridTemplateColumns: '48px minmax(0, 1fr) 36px 96px 50px', alignItems: 'center', gap: 8, minHeight: 54, borderTop: '1px solid var(--hairline)' }}>
+      <span style={{ fontSize: 16, fontWeight: 700 }}>{BS_STAT[stat]}</span>
+      <span role="img" aria-label={`${BS_STAT[stat]} ${value}`} style={{ height: 8, background: 'var(--hairline)' }}>
+        <span style={{ display: 'block', height: '100%', width: (value / BBClub.MAX_STAT) * 100 + '%', background: value >= 100 ? 'var(--coin)' : 'var(--accent)' }} />
       </span>
-      <span data-value style={{ fontSize: 17, fontWeight: 800, textAlign: 'right', ...BS_tnum }}>{value}</span>
+      <span data-value style={{ ...BS_digits, fontSize: 26, textAlign: 'right' }}>{value}</span>
       <BS_Button variant="secondary" data-up={stat} disabled={!cost || funds < cost} onClick={() => onUp(1)} aria-label={cost ? `${BS_STAT[stat]} 올리기, 자금 ${cost}` : `${BS_STAT[stat]} 최대`}
-        style={{ minHeight: 40, padding: '6px 8px', fontSize: 14, ...BS_tnum }}>
-        {cost ? <><span style={{ color: 'var(--accent)', fontSize: 16 }}>+1</span><span data-cost={cost} style={{ fontWeight: 600 }}>{BS_num(cost)}</span></> : '최대'}
+        style={{ minHeight: 40, padding: '6px 8px', fontSize: 15, ...BS_tnum }}>
+        {cost ? <><span style={{ color: 'var(--accent)', fontWeight: 800 }}>+1</span><span data-cost={cost} style={{ fontWeight: 600 }}>{BS_num(cost)}</span></> : '최대'}
       </BS_Button>
-      <BS_Button variant="secondary" data-up10={stat} disabled={!cost || funds < cost} onClick={() => onUp(10)} aria-label={BS_STAT[stat] + ' 열 번 올리기'} style={{ minHeight: 40, padding: '6px 4px', fontSize: 14, color: 'var(--accent)', ...BS_tnum }}>+10</BS_Button>
+      <BS_Button variant="secondary" data-up10={stat} disabled={!cost || funds < cost} onClick={() => onUp(10)} aria-label={BS_STAT[stat] + ' 열 번 올리기'} style={{ minHeight: 40, padding: '6px 4px', fontSize: 15, fontWeight: 800, color: 'var(--accent)', ...BS_tnum }}>+10</BS_Button>
     </div>
   );
 }
@@ -119,137 +219,158 @@ function BS_Player({ club, player, act, onBack }) {
       if (mounted.current) setBusy(false);
     }
   };
+  const [tab, setTab] = React.useState('grow');
+  const cond = BBClub.condition(club, player);
   const edit = { display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr) 76px', alignItems: 'center', gap: 8 };
-  const state = { display: 'grid', gridTemplateColumns: '48px minmax(0, 1fr) 104px', alignItems: 'center', gap: 8 };
+  const state = { display: 'grid', gridTemplateColumns: '56px minmax(0, 1fr) 108px', alignItems: 'center', gap: 10, minHeight: 60, borderTop: '1px solid var(--hairline)' };
   const couponButton = (id, text, off, run) => (
-    <BS_Button variant="secondary" data-coupon={id} disabled={busy || off} aria-label={`${text}, 코인 ${BBClub.COUPON_COINS}개`} onClick={run} style={{ minHeight: 40, padding: '6px 8px', fontSize: 14, ...BS_tnum }}>
+    <BS_Button variant="secondary" data-coupon={id} disabled={busy || off} aria-label={`${text}, 코인 ${BBClub.COUPON_COINS}개`} onClick={run} style={{ minHeight: 44, padding: '6px 8px', fontSize: 15, ...BS_tnum }}>
       {text} {BS_coin}{BBClub.COUPON_COINS}
     </BS_Button>
   );
+  const block = { display: 'flex', flexDirection: 'column' };
 
   return (
     <BS_Page>
-      <BS_Header title="선수 카드" onBack={onBack} right={<BS_Funds value={club.funds} />} />
-      <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--hairline)' }}><BS_Shot kind="player" team={club} number={player.number} pitcher={pitcher} left={(pitcher ? player.throws : player.bats) === 'L'} who={player} w={560} h={230} style={{ aspectRatio: '560 / 230' }} /></div>
-      <div style={{ ...BS_card, padding: 16, display: 'flex', alignItems: 'center', gap: 14, borderTop: `3px solid ${club.color}` }}>
+      <BS_Header title="선수" onBack={onBack} right={<BS_Funds value={club.funds} />} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
         <span style={{
-          width: 60, height: 60, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          background: club.color, color: club.color2, fontSize: 28, fontWeight: 800, ...BS_tnum,
+          width: 64, height: 64, borderRadius: 6, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: club.color, color: club.color2, ...BS_digits, fontSize: 40,
         }}>{player.number}</span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div data-player-name style={{ fontSize: 22, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{player.name}</div>
-          <div data-role={pitcher ? (staff < R ? 'rotation' : 'bullpen') : bench ? 'bench' : 'lineup'} style={{ fontSize: 14, color: 'var(--ink-soft)', wordBreak: 'keep-all' }}>
+          <div data-player-name style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{player.name}</div>
+          <div data-role={pitcher ? (staff < R ? 'rotation' : 'bullpen') : bench ? 'bench' : 'lineup'} style={{ fontSize: 15, color: 'var(--ink-soft)', wordBreak: 'keep-all' }}>
             {[BS_POS[player.pos], `${BS_HAND[player.throws]}투${BS_HAND[player.bats]}타`, role].filter(Boolean).join(' · ')}
           </div>
-          {pitcher && <div style={{ fontSize: 13, color: 'var(--ink-mute)', marginTop: 2, wordBreak: 'keep-all' }}>구종: {player.pitches.map(t => BS_PITCH[t]).join(', ')}</div>}
         </div>
-        <div style={{ textAlign: 'center', flexShrink: 0 }}>
-          <div style={{ fontSize: 12, color: 'var(--ink-mute)' }}>종합</div>
-          <div data-overall style={{ fontSize: 30, fontWeight: 800, lineHeight: 1.1, ...BS_tnum }}>{BS_overall(player)}</div>
+        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-mute)' }}>종합</div>
+          <div data-overall style={{ ...BS_digits, fontSize: 46, marginTop: 2 }}>{BS_overall(player)}</div>
         </div>
       </div>
-
-      <div data-state style={{ ...BS_card, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <span style={BS_label}>오늘 상태 · <span data-form={form} style={{ color: form < 0 ? 'var(--danger)' : form > 0 ? 'var(--good)' : 'var(--ink-mute)' }}>능력 {form > 0 ? '+' : ''}{form}%</span></span>
-          <CoinPill />
-        </div>
-        <div style={state}>
-          <span style={{ fontSize: 15, fontWeight: 700 }}>체력</span>
-          <BS_Energy p={player} width={0} height={10} />
-          {couponButton('rest', '회복', energy >= 100, () => coupon('baseball-rest', BBClub.restNow, '체력을 모두 회복했어요.'))}
-        </div>
-        <div style={state}>
-          <span style={{ fontSize: 15, fontWeight: 700 }}>컨디션</span>
-          <BS_Cond club={club} p={player} />
-          {couponButton('pep', '최상으로', BBClub.condition(club, player) >= 2, () => coupon('baseball-pep', BBClub.pepUp, '오늘 컨디션을 최상으로 올렸어요.'))}
-        </div>
-        <p style={{ ...BS_note, fontSize: 13 }}>
-          {pitcher ? '투수는 체력만큼만 찬 팔로 마운드에 오릅니다. 던지지 않은 날에 회복해요.' : `체력이 ${BS_TIRED} 아래면 능력이 떨어집니다. 경기에 나가면 줄고, 후보로 쉬면 회복해요.`} 컨디션은 경기일마다 바뀌고 한 단계에 능력 5%입니다.
-        </p>
-      </div>
+      <BS_Tabs name="player" value={tab} onChange={setTab} options={[['custom', '커스터마이징'], ['grow', '육성'], ['care', '컨디션·체력', energy < BS_TIRED || cond < 0]]} />
       <BS_Msg msg={msg} float />
 
-      {pitcher ? (
-        <div data-staff={staff} style={{ ...BS_card, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <span style={BS_label}>{staff < R ? `선발 로테이션 ${staff + 1}번째` : '불펜'}{staff === 0 ? ' · 다음 경기 선발' : ''}</span>
-          <div style={{ display: 'grid', gridTemplateColumns: staff < R ? '1fr 1fr 1fr' : '1fr 1fr', gap: 8 }}>
-            {staff < R
-              ? <>
-                <BS_Button variant="secondary" data-action="staff-up" disabled={staff === 0} onClick={() => shift(-1)} style={{ padding: '10px 4px' }}>▲ 앞으로</BS_Button>
-                <BS_Button variant="secondary" data-action="staff-down" onClick={() => shift(1)} style={{ padding: '10px 4px' }}>{staff === R - 1 ? '▼ 불펜으로' : '▼ 뒤로'}</BS_Button>
-              </>
-              : <BS_Button variant="secondary" data-action="staff-up" onClick={() => shift(R - 1 - staff)} style={{ padding: '10px 4px' }}>▲ 선발진으로</BS_Button>}
-            <BS_Button variant="secondary" data-action="starter" disabled={staff === 0} onClick={toStarter} style={{ padding: '10px 4px' }}>다음 선발로</BS_Button>
+      {tab === 'grow' && (
+        <>
+          <div data-stats style={block}>
+            <BS_Sec title="능력치" right="자금으로 올립니다" style={{ borderBottom: 0 }} />
+            {BBClub.upgradableStats(player).map(stat => <BS_StatRow key={stat} player={player} stat={stat} funds={club.funds} onUp={n => up(stat, n)} />)}
+            <BS_Button variant="secondary" data-up-all onClick={() => upAll(5)} style={{ marginTop: 8 }}>모든 능력치 +5</BS_Button>
           </div>
-          <p style={{ ...BS_note, fontSize: 13 }}>앞의 {R}명이 차례로 선발로 나가고, 던진 선발은 맨 뒤로 갑니다. 불펜은 체력이 많이 남은 투수부터 나와요.</p>
-        </div>
-      ) : (
-        <div data-swap={bench ? 'bench' : 'lineup'} style={BS_card}>
-          {!bench && (
-            <div style={{ ...edit, gridTemplateColumns: '64px 1fr 1fr', padding: '12px 12px 4px' }}>
-              <span style={BS_label}>타순 {order + 1}번</span>
-              <BS_Button variant="secondary" data-action="order-up" disabled={order === 0} onClick={() => move(-1)}>▲ 앞으로</BS_Button>
-              <BS_Button variant="secondary" data-action="order-down" disabled={order === 8} onClick={() => move(1)}>▼ 뒤로</BS_Button>
+          {pitcher && (
+            <div data-learn style={{ ...block, gap: 10, marginTop: 12 }}>
+              <BS_Sec title="구종" right={BBClub.learnablePitches(player).length ? `새 구종 · 자금 ${BS_num(BBClub.pitchCost(player))}` : '모두 배웠어요'} />
+              <div style={{ fontSize: 16, fontWeight: 700, wordBreak: 'keep-all' }}>{player.pitches.map(t => BS_PITCH[t]).join(' · ')}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                {BBClub.learnablePitches(player).map(t => (
+                  <BS_Button key={t} variant="secondary" data-learn-pitch={t} disabled={club.funds < BBClub.pitchCost(player)} onClick={() => { if (act(c => BBClub.learnPitch(c, player.id, t))) say(BS_PITCH[t] + '을(를) 배웠어요.'); else say('자금이 모자라요.', true); }}>+ {BS_PITCH[t]}</BS_Button>
+                ))}
+              </div>
             </div>
           )}
-          <div style={{ ...BS_label, padding: '10px 12px 8px' }}>{bench ? '누구 대신 주전으로 나갈까요 · 수비 위치도 이어받아요' : '후보와 교체 · 누르면 자리를 바꿉니다'}</div>
-          {(bench ? club.lineup : club.bench).map((p, i) => <BS_PlayerRow key={p.id} club={club} p={p} lead={bench ? i + 1 : '후보'} onClick={() => swap(p)} />)}
-        </div>
-      )}
-
-      <div data-stats style={{ ...BS_card, padding: '8px 14px' }}>
-        {BBClub.upgradableStats(player).map(stat => <BS_StatRow key={stat} player={player} stat={stat} funds={club.funds} onUp={n => up(stat, n)} />)}
-        <BS_Button variant="secondary" data-up-all onClick={() => upAll(5)} style={{ width: '100%', margin: '6px 0' }}>모든 능력치 +5</BS_Button>
-      </div>
-
-      <div data-lines style={{ ...BS_card, padding: '12px 14px', display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: '6px 12px', fontSize: 14, lineHeight: 1.5, ...BS_tnum }}>
-        <span style={BS_label}>이번 시즌</span><span data-line="season" style={{ wordBreak: 'keep-all' }}>{BS_lineText(season, pitcher)}</span>
-        <span style={BS_label}>통산</span><span data-line="career" style={{ wordBreak: 'keep-all', color: 'var(--ink-soft)' }}>{BS_lineText(career, pitcher)}</span>
-      </div>
-
-      {pitcher && BBClub.learnablePitches(player).length > 0 && (
-        <div data-learn style={{ ...BS_card, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <span style={BS_label}>새 구종 배우기 · 자금 {BS_num(BBClub.pitchCost(player))}</span>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            {BBClub.learnablePitches(player).map(t => (
-              <BS_Button key={t} variant="secondary" data-learn-pitch={t} disabled={club.funds < BBClub.pitchCost(player)} onClick={() => { if (act(c => BBClub.learnPitch(c, player.id, t))) say(BS_PITCH[t] + '을(를) 배웠어요.'); else say('자금이 모자라요.', true); }}>{BS_PITCH[t]}</BS_Button>
-            ))}
+          <div data-lines style={{ ...block, gap: 8, marginTop: 12 }}>
+            <BS_Sec title="기록" />
+            <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: '6px 14px', fontSize: 15, lineHeight: 1.5, ...BS_tnum }}>
+              <span style={BS_label}>이번 시즌</span><span data-line="season" style={{ wordBreak: 'keep-all' }}>{BS_lineText(season, pitcher)}</span>
+              <span style={BS_label}>통산</span><span data-line="career" style={{ wordBreak: 'keep-all', color: 'var(--ink-soft)' }}>{BS_lineText(career, pitcher)}</span>
+            </div>
           </div>
-        </div>
+        </>
       )}
 
-      <div style={{ ...BS_card, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={edit}>
-          <label style={BS_label} htmlFor="bs-name">이름</label>
-          <input id="bs-name" data-input="name" value={name} maxLength={8} autoComplete="off" onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveName(); }} style={BS_input} />
-          <BS_Button variant="secondary" data-action="save-name" onClick={saveName}>저장</BS_Button>
-        </div>
-        <div style={edit}>
-          <label style={BS_label} htmlFor="bs-number">등번호</label>
-          <input id="bs-number" data-input="number" value={number} maxLength={2} inputMode="numeric" autoComplete="off" onChange={e => setNumber(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveNumber(); }} style={BS_input} />
-          <BS_Button variant="secondary" data-action="save-number" onClick={saveNumber}>저장</BS_Button>
-        </div>
-        <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr)' }}>
-          <span style={BS_label}>타석</span>
-          <BS_Segment name="bats" options={[['R', '우타'], ['L', '좌타']]} value={player.bats} onChange={v => act(c => BBClub.setBats(c, player.id, v))} />
-        </div>
-        <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr) 64px' }}>
-          <label style={BS_label} htmlFor="bs-height">키</label>
-          <input id="bs-height" data-input="height" type="range" min={BBClub.MIN_HEIGHT} max={BBClub.MAX_HEIGHT} value={player.height} onChange={e => act(c => BBClub.setLook(c, player.id, { height: +e.target.value }))} style={{ width: '100%', minHeight: 44, accentColor: 'var(--accent)' }} />
-          <span style={{ fontSize: 15, fontWeight: 700, textAlign: 'right', ...BS_tnum }}>{player.height}cm</span>
-        </div>
-        <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr)' }}>
-          <span style={BS_label}>체형</span>
-          <BS_Segment name="build" options={[['slim', '날쌘돌이'], ['normal', '근육'], ['big', '거포']]} value={player.build} onChange={v => act(c => BBClub.setLook(c, player.id, { build: v }))} />
-        </div>
-        <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr)' }}>
-          <span style={BS_label}>{pitcher ? '투구폼' : '타격폼'}</span>
-          {pitcher
-            ? <BS_Segment name="pitch-form" options={[[0, '오버핸드'], [1, '사이드암'], [2, '언더핸드'], [3, '하이킥']]} value={player.pitchForm} onChange={v => act(c => BBClub.setLook(c, player.id, { pitchForm: v }))} />
-            : <BS_Segment name="bat-form" options={[[0, '기본'], [1, '오픈'], [2, '웅크림'], [3, '레그킥']]} value={player.batForm} onChange={v => act(c => BBClub.setLook(c, player.id, { batForm: v }))} />}
-        </div>
-      </div>
+      {tab === 'care' && (
+        <>
+          <div data-state style={block}>
+            <BS_Sec title="오늘 상태" right={<span data-form={form} style={{ fontWeight: 800, color: form < 0 ? 'var(--danger)' : form > 0 ? 'var(--good)' : 'var(--ink-soft)' }}>능력 {form > 0 ? '+' : ''}{form}%</span>} style={{ borderBottom: 0 }} />
+            <div style={state}>
+              <span style={{ fontSize: 16, fontWeight: 700 }}>체력</span>
+              <BS_Energy p={player} big />
+              {couponButton('rest', '회복', energy >= 100, () => coupon('baseball-rest', BBClub.restNow, '체력을 모두 회복했어요.'))}
+            </div>
+            <div style={state}>
+              <span style={{ fontSize: 16, fontWeight: 700 }}>컨디션</span>
+              <BS_Cond club={club} p={player} big />
+              {couponButton('pep', '최상으로', cond >= 2, () => coupon('baseball-pep', BBClub.pepUp, '오늘 컨디션을 최상으로 올렸어요.'))}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, paddingTop: 10, borderTop: '1px solid var(--hairline)' }}>
+              <p style={{ ...BS_note, flex: 1 }}>
+                {pitcher ? '투수는 체력만큼만 찬 팔로 마운드에 오르고, 던지지 않은 날에 회복합니다.' : `체력이 ${BS_TIRED} 아래면 능력이 떨어집니다. 경기에 나가면 줄고 후보로 쉬면 회복합니다.`} 컨디션은 경기일마다 바뀌고 한 단계에 능력 5%입니다.
+              </p>
+              <CoinPill />
+            </div>
+          </div>
+
+          {pitcher ? (
+            <div data-staff={staff} style={{ ...block, gap: 10, marginTop: 12 }}>
+              <BS_Sec title="보직" right={`${staff < R ? `선발 로테이션 ${staff + 1}번째` : '불펜'}${staff === 0 ? ' · 다음 경기 선발' : ''}`} />
+              <div style={{ display: 'grid', gridTemplateColumns: staff < R ? '1fr 1fr 1fr' : '1fr 1fr', gap: 8 }}>
+                {staff < R
+                  ? <>
+                    <BS_Button variant="secondary" data-action="staff-up" disabled={staff === 0} onClick={() => shift(-1)} style={{ padding: '10px 4px' }}>▲ 앞으로</BS_Button>
+                    <BS_Button variant="secondary" data-action="staff-down" onClick={() => shift(1)} style={{ padding: '10px 4px' }}>{staff === R - 1 ? '▼ 불펜으로' : '▼ 뒤로'}</BS_Button>
+                  </>
+                  : <BS_Button variant="secondary" data-action="staff-up" onClick={() => shift(R - 1 - staff)} style={{ padding: '10px 4px' }}>▲ 선발진으로</BS_Button>}
+                <BS_Button variant="secondary" data-action="starter" disabled={staff === 0} onClick={toStarter} style={{ padding: '10px 4px' }}>다음 선발로</BS_Button>
+              </div>
+              <p style={BS_note}>앞의 {R}명이 차례로 선발로 나가고, 던진 선발은 맨 뒤로 갑니다. 불펜은 체력이 많이 남은 투수부터 나와요.</p>
+            </div>
+          ) : (
+            <div data-swap={bench ? 'bench' : 'lineup'} style={{ ...block, marginTop: 12 }}>
+              {!bench && (
+                <>
+                  <BS_Sec title="타순" right={`지금 ${order + 1}번`} />
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, margin: '10px 0 24px' }}>
+                    <BS_Button variant="secondary" data-action="order-up" disabled={order === 0} onClick={() => move(-1)}>▲ 앞으로</BS_Button>
+                    <BS_Button variant="secondary" data-action="order-down" disabled={order === 8} onClick={() => move(1)}>▼ 뒤로</BS_Button>
+                  </div>
+                </>
+              )}
+              <BS_Sec title={bench ? '주전으로 올리기' : '쉬게 하기'} right={bench ? '누른 선수의 자리와 수비 위치를 이어받아요' : '누른 후보와 자리를 바꿉니다'} />
+              <BS_RowHead lead={bench ? '타순' : ''} />
+              {(bench ? club.lineup : club.bench).map((p, i) => <BS_PlayerRow key={p.id} club={club} p={p} lead={bench ? i + 1 : ''} onClick={() => swap(p)} />)}
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === 'custom' && (
+        <>
+          <div style={{ borderRadius: 6, overflow: 'hidden' }}><BS_Shot kind="player" team={club} number={player.number} pitcher={pitcher} left={(pitcher ? player.throws : player.bats) === 'L'} who={player} w={560} h={230} style={{ aspectRatio: '560 / 230' }} /></div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={edit}>
+              <label style={BS_label} htmlFor="bs-name">이름</label>
+              <input id="bs-name" data-input="name" value={name} maxLength={8} autoComplete="off" onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveName(); }} style={BS_input} />
+              <BS_Button variant="secondary" data-action="save-name" onClick={saveName}>저장</BS_Button>
+            </div>
+            <div style={edit}>
+              <label style={BS_label} htmlFor="bs-number">등번호</label>
+              <input id="bs-number" data-input="number" value={number} maxLength={2} inputMode="numeric" autoComplete="off" onChange={e => setNumber(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveNumber(); }} style={BS_input} />
+              <BS_Button variant="secondary" data-action="save-number" onClick={saveNumber}>저장</BS_Button>
+            </div>
+            <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr)' }}>
+              <span style={BS_label}>타석</span>
+              <BS_Segment name="bats" options={[['R', '우타'], ['L', '좌타']]} value={player.bats} onChange={v => act(c => BBClub.setBats(c, player.id, v))} />
+            </div>
+            <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr) 64px' }}>
+              <label style={BS_label} htmlFor="bs-height">키</label>
+              <input id="bs-height" data-input="height" type="range" min={BBClub.MIN_HEIGHT} max={BBClub.MAX_HEIGHT} value={player.height} onChange={e => act(c => BBClub.setLook(c, player.id, { height: +e.target.value }))} style={{ width: '100%', minHeight: 44, accentColor: 'var(--accent)' }} />
+              <span style={{ fontSize: 16, fontWeight: 700, textAlign: 'right', ...BS_tnum }}>{player.height}cm</span>
+            </div>
+            <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr)' }}>
+              <span style={BS_label}>체형</span>
+              <BS_Segment name="build" options={[['slim', '날쌘돌이'], ['normal', '근육'], ['big', '거포']]} value={player.build} onChange={v => act(c => BBClub.setLook(c, player.id, { build: v }))} />
+            </div>
+            <div style={{ ...edit, gridTemplateColumns: '64px minmax(0, 1fr)' }}>
+              <span style={BS_label}>{pitcher ? '투구폼' : '타격폼'}</span>
+              {pitcher
+                ? <BS_Segment name="pitch-form" options={[[0, '오버핸드'], [1, '사이드암'], [2, '언더핸드'], [3, '하이킥']]} value={player.pitchForm} onChange={v => act(c => BBClub.setLook(c, player.id, { pitchForm: v }))} />
+                : <BS_Segment name="bat-form" options={[[0, '기본'], [1, '오픈'], [2, '웅크림'], [3, '레그킥']]} value={player.batForm} onChange={v => act(c => BBClub.setLook(c, player.id, { batForm: v }))} />}
+            </div>
+          </div>
+        </>
+      )}
     </BS_Page>
   );
 }

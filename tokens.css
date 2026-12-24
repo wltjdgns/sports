@@ -27,7 +27,7 @@
 
   --font-display: "Pretendard Variable", "Pretendard", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --font-body:    var(--font-display);
-  --font-num:     var(--font-display);
+  --font-num:     "Barlow Condensed", var(--font-display);
 
   /* 게임 허브 목록(hub.js) — 이 게임 색을 가리키는 --hub-* 변수, 새 색은 두지 않는다 */
   --hub-backdrop:    color-mix(in srgb, var(--paper-dark) 70%, transparent);

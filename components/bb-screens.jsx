@@ -1,6 +1,7 @@
 // Shared pieces of the club screens, the account row, club creation, the home screen and the stand-in match.
 const BS_COLORS = ['#1f6feb', '#c0392b', '#1e8449', '#d68910', '#6c3483', '#0e7c86', '#34495e', '#d6336c'];
 const BS_COLORS2 = ['#ffffff', '#f7dc6f', '#111a24'];
+const BS_POS_SHORT = { C: '포수', '1B': '1루', '2B': '2루', '3B': '3루', SS: '유격', LF: '좌익', CF: '중견', RF: '우익', DH: '지명', P: '투수', BN: '후보' };
 const BS_POS = { C: '포수', '1B': '1루수', '2B': '2루수', '3B': '3루수', SS: '유격수', LF: '좌익수', CF: '중견수', RF: '우익수', DH: '지명타자', P: '투수', BN: '후보 야수' };
 const BS_STAT = { contact: '컨택', power: '파워', eye: '선구안', speed: '주루', field: '수비', arm: '어깨', velo: '구속', control: '제구', stuff: '구위', stamina: '체력' };
 const BS_PITCH = { fast: '직구', slider: '슬라이더', curve: '커브', change: '체인지업', cutter: '커터', sinker: '싱커', fork: '포크볼', sweeper: '스위퍼', knuckle: '너클볼' };
@@ -21,42 +22,51 @@ const BS_rank = club => {
   return { rank: i + 1, row: rows[i] };
 };
 
-const BS_card = { background: 'var(--paper-warm)', border: '1px solid var(--hairline)', borderRadius: 14, boxSizing: 'border-box' };
+const BS_card = { background: 'var(--paper-warm)', border: '1px solid var(--hairline)', borderRadius: 6, boxSizing: 'border-box' };
 const BS_note = { fontSize: 14, lineHeight: 1.5, color: 'var(--ink-mute)', margin: 0, wordBreak: 'keep-all' };
-const BS_label = { fontSize: 13, fontWeight: 700, color: 'var(--ink-mute)', letterSpacing: '0.02em' };
+const BS_label = { fontSize: 14, fontWeight: 700, color: 'var(--ink-soft)' };
 const BS_input = {
-  padding: '10px 12px', minHeight: 48, borderRadius: 10, border: '1px solid var(--hairline)', fontSize: 16, fontFamily: 'inherit',
+  padding: '10px 12px', minHeight: 48, borderRadius: 6, border: '1px solid var(--hairline)', fontSize: 16, fontFamily: 'inherit',
   background: 'var(--paper)', color: 'var(--ink)', boxSizing: 'border-box', width: '100%', minWidth: 0,
 };
 const BS_tnum = { fontVariantNumeric: 'tabular-nums' };
+// the scoreboard face: jersey numbers, ratings, scores
+const BS_digits = { fontFamily: 'var(--font-num)', fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: 1 };
+
+// A heading over a list or a block, ruled the width of the page as on a scoresheet.
+function BS_Sec({ title, right, style }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, paddingBottom: 6, borderBottom: '2px solid var(--ink)', ...style }}>
+      <span style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.01em' }}>{title}</span>
+      {right != null && <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-soft)', ...BS_tnum }}>{right}</span>}
+    </div>
+  );
+}
 
 // Under this a batter plays below his numbers, and a pitcher starts with that much less in the arm.
 const BS_TIRED = 70;
 const BS_energyColor = e => (e >= BS_TIRED ? 'var(--good)' : e >= 40 ? 'var(--clay)' : 'var(--danger)');
-const BS_COND = [['최악', 'var(--danger)'], ['나쁨', 'var(--clay)'], ['보통', 'var(--ink-mute)'], ['좋음', 'var(--good)'], ['최상', 'var(--coin)']];
+const BS_COND = [['최악', 'var(--danger)', '▼▼'], ['나쁨', 'var(--clay)', '▼'], ['보통', 'var(--ink-soft)', ''], ['좋음', 'var(--good)', '▲'], ['최상', 'var(--coin)', '▲▲']];
 
-// Today's condition as a five-step meter: more bars, and another colour, the better he feels.
-function BS_Cond({ club, p }) {
-  const k = BBClub.condition(club, p) + 2, [word, color] = BS_COND[k];
+// Today's condition in a word, with arrows for how far from ordinary. big: on the player's own page
+function BS_Cond({ club, p, big }) {
+  const k = BBClub.condition(club, p) + 2, [word, color, mark] = BS_COND[k];
   return (
-    <span data-cond={k - 2} role="img" aria-label={'컨디션 ' + word} style={{ display: 'inline-flex', alignItems: 'flex-end', gap: 4, fontSize: 12, fontWeight: 700, lineHeight: 1, color, whiteSpace: 'nowrap' }}>
-      <span style={{ display: 'inline-flex', alignItems: 'flex-end', gap: 2 }}>
-        {BS_COND.map((c, i) => <span key={i} style={{ width: 3, height: 4 + i * 2, borderRadius: 1, background: i <= k ? color : 'var(--hairline)' }} />)}
-      </span>
-      {word}
+    <span data-cond={k - 2} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: big ? 22 : 14, fontWeight: big ? 800 : 700, color, whiteSpace: 'nowrap' }}>
+      {mark && <span aria-hidden="true" style={{ fontSize: big ? 13 : 9, letterSpacing: '-0.1em' }}>{mark}</span>}{word}
     </span>
   );
 }
 
-// What is left from one game to the next. width: of the bar in px, or 0 to fill the row.
-function BS_Energy({ p, width = 34, height = 6 }) {
-  const e = BBClub.energy(p), low = e < BS_TIRED, color = BS_energyColor(e);
+// What is left from one game to the next: the number, and a bar under it (beside it when big).
+function BS_Energy({ p, big }) {
+  const e = BBClub.energy(p), color = BS_energyColor(e);
   return (
-    <span data-energy={e} role="img" aria-label={'체력 ' + e} style={{ display: 'flex', alignItems: 'center', gap: 4, lineHeight: 1, ...BS_tnum }}>
-      <span style={{ flex: width ? 'none' : 1, width: width || 'auto', height, borderRadius: height / 2, background: 'var(--paper)', border: '1px solid var(--hairline)', overflow: 'hidden', boxSizing: 'border-box' }}>
+    <span data-energy={e} role="img" aria-label={'체력 ' + e} style={{ display: 'flex', flexDirection: big ? 'row' : 'column', alignItems: big ? 'center' : 'flex-end', gap: big ? 10 : 4 }}>
+      <span style={{ ...BS_digits, fontSize: big ? 30 : 19, minWidth: big ? 44 : 0, color: e < BS_TIRED ? color : 'var(--ink)' }}>{e}</span>
+      <span style={{ flex: big ? 1 : 'none', width: big ? 'auto' : 40, height: big ? 8 : 4, background: 'var(--hairline)' }}>
         <span style={{ display: 'block', height: '100%', width: e + '%', background: color }} />
       </span>
-      <span style={{ minWidth: 22, textAlign: 'right', fontSize: height > 6 ? 17 : 12, fontWeight: low || height > 6 ? 800 : 600, color: low ? color : height > 6 ? 'var(--ink)' : 'var(--ink-mute)' }}>{e}</span>
     </span>
   );
 }
@@ -71,7 +81,7 @@ function BS_Button({ children, variant = 'primary', disabled = false, onClick, s
   return (
     <button disabled={disabled} onClick={onClick} {...rest} style={{
       display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '10px 14px', minHeight: 48, width: '100%',
-      fontFamily: 'var(--font-body)', fontSize: 16, fontWeight: 700, background: bg, color, border: `1px solid ${border}`, borderRadius: 10,
+      fontFamily: 'var(--font-body)', fontSize: 16, fontWeight: 700, background: bg, color, border: `1px solid ${border}`, borderRadius: 6,
       cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.45 : 1, boxSizing: 'border-box', touchAction: 'manipulation', ...style,
     }}>
       {children}
@@ -89,21 +99,31 @@ function BS_Page({ width = 560, children }) {
 
 function BS_Header({ title, onBack, right }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, minHeight: 44 }}>
       <button data-back aria-label="뒤로" onClick={onBack} style={{
-        width: 44, height: 44, flexShrink: 0, borderRadius: 10, border: '1px solid var(--hairline)', background: 'var(--paper-warm)', color: 'var(--ink)',
-        fontSize: 22, lineHeight: 1, cursor: 'pointer', fontFamily: 'inherit', touchAction: 'manipulation',
+        width: 40, height: 44, marginLeft: -10, flexShrink: 0, border: 0, background: 'transparent', color: 'var(--ink)',
+        fontSize: 30, lineHeight: 1, cursor: 'pointer', fontFamily: 'inherit', touchAction: 'manipulation',
       }}>‹</button>
-      <h1 style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 20, fontWeight: 800, letterSpacing: '-0.01em' }}>{title}</h1>
+      <h1 style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em' }}>{title}</h1>
       {right}
     </div>
   );
 }
 
-const BS_pill = {
-  display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0, padding: '4px 10px', borderRadius: 999, border: '1px solid var(--hairline)',
-  background: 'var(--paper-warm)', color: 'var(--ink)', fontWeight: 700, fontSize: 14, lineHeight: '20px', whiteSpace: 'nowrap', ...BS_tnum,
-};
+function BS_Tabs({ options, value, onChange, name }) {
+  return (
+    <div role="tablist" style={{ display: 'grid', gridTemplateColumns: `repeat(${options.length}, 1fr)`, borderBottom: '1px solid var(--hairline)' }}>
+      {options.map(([v, text, alert]) => (
+        <button key={v} role="tab" aria-selected={v === value} data-tab={name + ':' + v} onClick={() => onChange(v)} style={{
+          minHeight: 48, padding: '0 2px', marginBottom: -1, background: 'transparent', border: 0, borderBottom: `3px solid ${v === value ? 'var(--accent)' : 'transparent'}`,
+          color: v === value ? 'var(--ink)' : 'var(--ink-mute)', fontFamily: 'inherit', fontSize: 16, fontWeight: 800, whiteSpace: 'nowrap', cursor: 'pointer', touchAction: 'manipulation',
+        }}>{text}{alert && <span aria-label="확인 필요" style={{ display: 'inline-block', width: 7, height: 7, marginLeft: 5, borderRadius: '50%', background: 'var(--danger)', verticalAlign: 'middle' }} />}</button>
+      ))}
+    </div>
+  );
+}
+
+const BS_pill = { display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0, color: 'var(--ink)', fontWeight: 700, fontSize: 15, whiteSpace: 'nowrap', ...BS_tnum };
 
 function BS_Funds({ value }) {
   return (
@@ -146,7 +166,7 @@ function BS_Badge({ team, size = 40 }) {
 
 // Logo choice: letters, or one of the icons.
 function BS_IconPicker({ team, value, onChange }) {
-  const cell = on => ({ minHeight: 56, borderRadius: 10, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--paper)', border: `2px solid ${on ? 'var(--accent)' : 'var(--hairline)'}`, padding: 4, touchAction: 'manipulation' });
+  const cell = on => ({ minHeight: 56, borderRadius: 6, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--paper)', border: `2px solid ${on ? 'var(--accent)' : 'var(--hairline)'}`, padding: 4, touchAction: 'manipulation' });
   return (
     <div role="radiogroup" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(56px, 1fr))', gap: 6 }}>
       {[['', ['글자']], ...Object.entries(BS_ICONS)].map(([k, v]) => (
@@ -163,7 +183,7 @@ function BS_Segment({ options, value, onChange, name }) {
     <div role="radiogroup" style={{ display: 'grid', gridTemplateColumns: `repeat(${options.length}, 1fr)`, gap: 6 }}>
       {options.map(([v, text]) => (
         <button key={v} role="radio" aria-checked={v === value} data-option={name + ':' + v} onClick={() => onChange(v)} style={{
-          minHeight: 44, borderRadius: 10, fontFamily: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation',
+          minHeight: 44, borderRadius: 6, fontFamily: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation',
           border: `1px solid ${v === value ? 'var(--accent)' : 'var(--hairline)'}`,
           background: v === value ? 'var(--accent)' : 'var(--paper)', color: v === value ? 'var(--accent-ink)' : 'var(--ink-soft)',
         }}>{text}</button>
@@ -176,7 +196,7 @@ function BS_Toggle({ label, hint, on, onChange, name }) {
   return (
     <button role="switch" aria-checked={on} data-toggle={name} onClick={() => onChange(!on)} style={{
       display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 48, padding: '8px 12px', textAlign: 'left', cursor: 'pointer',
-      borderRadius: 10, border: '1px solid var(--hairline)', background: 'var(--paper)', color: 'var(--ink)', fontFamily: 'inherit', touchAction: 'manipulation',
+      borderRadius: 6, border: '1px solid var(--hairline)', background: 'var(--paper)', color: 'var(--ink)', fontFamily: 'inherit', touchAction: 'manipulation',
     }}>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'block', fontSize: 15, fontWeight: 700 }}>{label}</span>
@@ -194,7 +214,7 @@ function BS_Swatches({ colors, value, onChange, name }) {
     <div role="radiogroup" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
       {colors.map(c => (
         <button key={c} role="radio" aria-checked={c === value} aria-label={'색 ' + c} data-color={name + ':' + c} onClick={() => onChange(c)} style={{
-          height: 44, borderRadius: 10, background: c, cursor: 'pointer', padding: 0, touchAction: 'manipulation',
+          height: 44, borderRadius: 6, background: c, cursor: 'pointer', padding: 0, touchAction: 'manipulation',
           border: '3px solid var(--paper-warm)', boxShadow: `0 0 0 2px ${c === value ? 'var(--ink)' : 'var(--hairline)'}`,
         }} />
       ))}
@@ -202,51 +222,55 @@ function BS_Swatches({ colors, value, onChange, name }) {
   );
 }
 
-// lead: batting order or the place on the staff; note: said in place of the position; resting: not due to play, so being tired is no warning
-function BS_PlayerRow({ club, p, lead, note, resting, onClick }) {
+// One line of the roster table. lead: batting order or the place in the rotation; pos: said in place of the position;
+// note: added after the hand; resting: not due to play, so being tired is no warning
+const BS_ROW = '26px 34px minmax(0, 1fr) 54px 42px 34px';
+function BS_RowHead({ lead }) {
+  const h = { fontSize: 12, fontWeight: 700, color: 'var(--ink-mute)', textAlign: 'right', whiteSpace: 'nowrap' };
+  return (
+    <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: BS_ROW, gap: 8, padding: '8px 4px 6px' }}>
+      <span style={{ ...h, textAlign: 'center' }}>{lead}</span><span style={{ ...h, textAlign: 'left' }}>위치</span><span style={{ ...h, textAlign: 'left' }}>선수</span>
+      <span style={h}>컨디션</span><span style={h}>체력</span><span style={h}>종합</span>
+    </div>
+  );
+}
+function BS_PlayerRow({ club, p, lead, pos, note, resting, onClick }) {
   const Tag = onClick ? 'button' : 'div', tired = !resting && BBClub.energy(p) < BS_TIRED;
   return (
     <Tag data-player={p.id} data-tired={tired || undefined} onClick={onClick} style={{
-      display: 'grid', gridTemplateColumns: '28px 34px minmax(0, 1fr) auto 28px', alignItems: 'center', gap: 8, width: '100%', padding: '8px 12px', minHeight: 52,
-      background: tired ? 'color-mix(in srgb, var(--danger) 9%, transparent)' : 'transparent', border: 0, borderTop: '1px solid var(--hairline)', color: 'var(--ink)', fontFamily: 'inherit', textAlign: 'left',
+      display: 'grid', gridTemplateColumns: BS_ROW, alignItems: 'center', gap: 8, width: '100%', padding: '8px 4px', minHeight: 58,
+      background: 'transparent', border: 0, borderTop: '1px solid var(--hairline)', boxShadow: tired ? 'inset 3px 0 0 var(--danger)' : 'none', color: 'var(--ink)', fontFamily: 'inherit', textAlign: 'left',
       cursor: onClick ? 'pointer' : 'default', boxSizing: 'border-box', touchAction: 'manipulation',
     }}>
-      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-mute)', textAlign: 'center', whiteSpace: 'nowrap', ...BS_tnum }}>{lead}</span>
-      <span style={{
-        width: 34, height: 34, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', background: club.color, color: club.color2,
-        fontSize: 15, fontWeight: 800, ...BS_tnum,
-      }}>{p.number}</span>
+      <span style={{ ...BS_digits, fontSize: 20, color: 'var(--ink-soft)', textAlign: 'center' }}>{lead}</span>
+      <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--ink-soft)', whiteSpace: 'nowrap' }}>{pos || BS_POS_SHORT[p.pos]}</span>
       <span style={{ minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 16, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
-        <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {note ? <strong style={{ color: 'var(--accent)' }}>{note}</strong> : BS_POS[p.pos]} · {BS_HAND[p.throws]}투{BS_HAND[p.bats]}타
+        <span style={{ display: 'block', fontSize: 17, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
+        <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', ...BS_tnum }}>
+          {p.number}번 · {BS_HAND[p.throws]}투{BS_HAND[p.bats]}타{note && <strong style={{ color: 'var(--accent)' }}> · {note}</strong>}
         </span>
       </span>
-      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-        <BS_Cond club={club} p={p} />
-        <BS_Energy p={p} />
-      </span>
-      <span style={{ textAlign: 'center', ...BS_tnum }}>
-        <span style={{ display: 'block', fontSize: 11, color: 'var(--ink-mute)' }}>종합</span>
-        <span data-overall style={{ display: 'block', fontSize: 19, fontWeight: 800, lineHeight: 1.1 }}>{BS_overall(p)}</span>
-      </span>
+      <span style={{ textAlign: 'right' }}><BS_Cond club={club} p={p} /></span>
+      <BS_Energy p={p} />
+      <span data-overall style={{ ...BS_digits, fontSize: 24, textAlign: 'right' }}>{BS_overall(p)}</span>
     </Tag>
   );
 }
 
 function BS_RosterList({ club, onPick }) {
   const R = BBClub.ROTATION;
-  // [list name, heading, players, lead, note]
+  // [list name, heading, players, column heading, lead, position, note]
   const groups = [
-    ['lineup', '타순', club.lineup, i => i + 1],
-    ['bench', '후보', club.bench, () => '후보'],
-    ['rotation', '선발 로테이션', club.pitchers.slice(0, R), i => i + 1, i => (i ? '선발' : '다음 선발')],
-    ['bullpen', '불펜', club.pitchers.slice(R), () => '불펜'],
+    ['lineup', '타순', club.lineup, '타순', i => i + 1],
+    ['bench', '후보', club.bench, '', () => ''],
+    ['rotation', '선발 로테이션', club.pitchers.slice(0, R), '순서', i => i + 1, '선발', i => (i ? '' : '다음 선발')],
+    ['bullpen', '불펜', club.pitchers.slice(R), '', () => '', '불펜'],
   ];
-  return groups.map(([id, title, list, lead, note]) => (
-    <div key={id} data-list={id} style={BS_card}>
-      <div style={{ ...BS_label, padding: '10px 12px 8px' }}>{title} {list.length}명</div>
-      {list.map((p, i) => <BS_PlayerRow key={p.id} club={club} p={p} lead={lead(i)} note={note && note(i)} resting={id === 'rotation' && i > 0} onClick={onPick && (() => onPick(p.id))} />)}
+  return groups.map(([id, title, list, col, lead, pos, note]) => (
+    <div key={id} data-list={id}>
+      <BS_Sec title={title} right={list.length + '명'} />
+      <BS_RowHead lead={col} />
+      {list.map((p, i) => <BS_PlayerRow key={p.id} club={club} p={p} lead={lead(i)} pos={pos} note={note && note(i)} resting={id === 'rotation' && i > 0} onClick={onPick && (() => onPick(p.id))} />)}
     </div>
   ));
 }
@@ -261,19 +285,19 @@ const BS_goalText = g => BS_GOAL[g.code](g.target);
 function BS_Goals({ club }) {
   const rank = BS_rank(club).rank;
   return (
-    <div data-goals style={{ ...BS_card, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <span style={BS_label}>시즌 목표 · 이루면 경기 뒤에 자금을 받아요</span>
+    <div data-goals style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <BS_Sec title="시즌 목표" right="이루면 경기 뒤 자금 지급" />
       {BBClub.goals(club).map(g => {
         const met = g.done || g.paid;
         return (
           <div key={g.code} data-goal={g.code} data-met={met || undefined}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, fontSize: 15, fontWeight: 700, ...BS_tnum }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, fontSize: 16, fontWeight: 700, ...BS_tnum }}>
               <span style={{ minWidth: 0 }}>{BS_goalText(g)}</span>
-              <span style={{ flexShrink: 0, fontSize: 13, color: met ? 'var(--good)' : 'var(--ink-mute)' }}>
+              <span style={{ flexShrink: 0, fontSize: 14, color: met ? 'var(--good)' : 'var(--ink-soft)' }}>
                 {met ? '달성' : g.code === 'top2' ? `지금 ${rank}위` : `${g.value} / ${g.target}`} · +{BS_num(g.prize)}
               </span>
             </div>
-            <div style={{ height: 6, borderRadius: 3, marginTop: 5, background: 'var(--paper)', border: '1px solid var(--hairline)', overflow: 'hidden' }}>
+            <div style={{ height: 4, marginTop: 6, background: 'var(--hairline)' }}>
               <div style={{ height: '100%', width: (met ? 1 : Math.min(1, Math.max(0, g.value / g.target))) * 100 + '%', background: met ? 'var(--good)' : 'var(--accent)' }} />
             </div>
           </div>
@@ -466,7 +490,7 @@ function BS_StartSheet({ club, onStart, onClose }) {
           {BS_MODES.map(([id, title, text]) => (
             <button key={id} role="radio" aria-checked={mode === id} data-mode={id} onClick={() => setMode(id)} style={{
               display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '8px 12px', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
-              borderRadius: 10, color: 'var(--ink)', background: mode === id ? 'color-mix(in srgb, var(--accent) 14%, var(--paper))' : 'var(--paper)',
+              borderRadius: 6, color: 'var(--ink)', background: mode === id ? 'color-mix(in srgb, var(--accent) 14%, var(--paper))' : 'var(--paper)',
               border: `1px solid ${mode === id ? 'var(--accent)' : 'var(--hairline)'}`, touchAction: 'manipulation',
             }}>
               <span style={{ width: 18, height: 18, borderRadius: '50%', flexShrink: 0, boxSizing: 'border-box', border: `2px solid ${mode === id ? 'var(--accent)' : 'var(--ink-mute)'}`, background: mode === id ? 'var(--accent)' : 'transparent', boxShadow: 'inset 0 0 0 3px var(--paper)' }} />
@@ -536,30 +560,23 @@ function BS_Main({ club, account, go, onCreate }) {
         <BS_Shot kind="player" team={BS_RIVAL} number={27} left w={240} h={220} style={shot} />
       </span>],
   ];
-  const tag = (text, color) => <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: '0.04em', color, border: `1px solid ${color}`, borderRadius: 6, padding: '1px 6px', whiteSpace: 'nowrap' }}>{text}</span>;
   const head = (title, sub) => (
-    <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 6 }}>
-      <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.01em' }}>{title}</span>
-      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-mute)' }}>{sub}</span>
-    </div>
+    <BS_Sec title={title} right={sub} style={{ marginTop: 10 }} />
   );
   // the banners keep their night colours in both themes: the picture behind them is always the lit ground
   const banner = ([id, title, kind, text, state, cta, run, pic]) => (
     <button key={id} data-mode={id} disabled={!run} onClick={run || undefined} style={{
-      position: 'relative', display: 'block', width: '100%', minHeight: id === 'club' ? 150 : 130, padding: 0, borderRadius: 14, overflow: 'hidden', textAlign: 'left',
+      position: 'relative', display: 'block', width: '100%', minHeight: id === 'club' ? 150 : 130, padding: 0, borderRadius: 6, overflow: 'hidden', textAlign: 'left',
       background: '#090F17', color: '#EEF2F6', border: `1px solid ${id === 'club' ? 'var(--grass)' : 'var(--hairline)'}`, fontFamily: 'inherit', cursor: run ? 'pointer' : 'default', touchAction: 'manipulation',
     }}>
       <span style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: '58%', opacity: run ? 1 : 0.45 }}>{pic}</span>
       <span style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, #090F17 0%, #090F17 42%, rgba(9,15,23,0.6) 60%, rgba(9,15,23,0) 82%)' }} />
       <span style={{ position: 'relative', boxSizing: 'border-box', padding: '14px 16px', width: 'min(60%, 400px)', display: 'flex', flexDirection: 'column', gap: 5 }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 23, fontWeight: 800, letterSpacing: '-0.02em', marginRight: 2 }}>{title}</span>
-          {tag(kind, kind === 'PvP' ? '#D98A4E' : '#C5CFDA')}
-        </span>
-        <span style={{ fontSize: 14, color: '#C5CFDA', wordBreak: 'keep-all' }}>{text}</span>
-        <span data-mode-state style={{ fontSize: 13, color: '#93A1B2', wordBreak: 'keep-all', ...BS_tnum }}>{state}</span>
+        <span style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-0.02em' }}>{title}</span>
+        <span style={{ fontSize: 15, color: '#DDE4EC', wordBreak: 'keep-all' }}>{text}</span>
+        <span data-mode-state style={{ fontSize: 14, fontWeight: 600, color: '#AEBBC9', wordBreak: 'keep-all', ...BS_tnum }}>{state}</span>
         <span style={{
-          alignSelf: 'flex-start', marginTop: 6, padding: '9px 16px', borderRadius: 10, fontSize: 15, fontWeight: 800, whiteSpace: 'nowrap', opacity: run ? 1 : 0.6,
+          alignSelf: 'flex-start', marginTop: 8, padding: '10px 18px', borderRadius: 6, fontSize: 16, fontWeight: 800, whiteSpace: 'nowrap', opacity: run ? 1 : 0.6,
           background: id === 'club' ? 'var(--accent)' : '#20303F', color: id === 'club' ? 'var(--accent-ink)' : '#EEF2F6', border: '1px solid ' + (id === 'club' ? 'var(--accent)' : '#2E3F52'),
         }}>{cta}{run ? ' ›' : ''}</span>
       </span>
@@ -571,9 +588,9 @@ function BS_Main({ club, account, go, onCreate }) {
         <h1 style={{ flex: 1, margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: '-0.03em', whiteSpace: 'nowrap' }}>풀카운트 <span style={{ color: 'var(--accent)' }}>야구</span></h1>
         <CoinPill />
       </div>
-      {head('싱글 플레이', '혼자서 · 컴퓨터 상대')}
+      {head('싱글 플레이', 'PvE · 컴퓨터 상대')}
       {modes.slice(0, 2).map(banner)}
-      {head('멀티 플레이', '친구와 1:1')}
+      {head('멀티 플레이', 'PvP · 친구와 1:1')}
       {banner(modes[2])}
       <div style={{ marginTop: 8 }}><BS_Account {...account} /></div>
     </BS_Page>
@@ -582,72 +599,73 @@ function BS_Main({ club, account, go, onCreate }) {
 
 function BS_Home({ club, go, onStart, onNextSeason }) {
   const [sheet, setSheet] = React.useState(false);
+  const coins = useCoins();
   const next = BBClub.nextGame(club);
   const { rank, row } = BS_rank(club);
   const done = BBClub.seasonResult(club);
   const top = BS_topLeague(club), league = BS_league(club.season.lg), up = BS_league(club.season.lg + 1);
   const sp = club.pitchers[0], spTired = BBClub.energy(sp) < BS_TIRED, spDown = BBClub.condition(club, sp) < 0;
   const tired = club.lineup.filter(p => BBClub.energy(p) < BS_TIRED).length;
-  const menu = [['roster', '선수단', '능력치, 타순, 교체'], ['standings', '순위표', `${league} ${rank}위`], ['schedule', '일정', `${club.season.day} / ${BBClub.GAME_DAYS} 경기`],
+  const menu = [['roster', '선수단', tired ? `지친 주전 ${tired}명` : '육성, 타순, 교체', tired > 0], ['standings', '순위표', `${league} ${rank}위`], ['schedule', '일정', `${club.season.day} / ${BBClub.GAME_DAYS} 경기`],
     ['records', '기록실', '개인 순위, 역대 시즌'], ['settings', '설정', '구단, 코인 교환']];
+  const cells = [['순위', `${rank}위`, { 'data-rank': rank }], ['전적', `${row.wins}승 ${row.losses}패${row.draws ? ` ${row.draws}무` : ''}`], ['자금', BS_num(club.funds), { 'data-funds': club.funds }], ['코인', BS_num(coins), { 'data-coins': coins }]];
   return (
     <BS_Page width={920}>
       <BS_Header title="구단 육성" onBack={() => go('main')} />
-      <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--hairline)' }}><BS_Shot kind="park" team={club} w={920} h={300} style={{ aspectRatio: '920 / 300' }} /></div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <BS_Badge team={club} size={52} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h1 data-club-name style={{ margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{club.name}</h1>
-          <div data-season style={{ fontSize: 14, color: 'var(--ink-soft)', ...BS_tnum }}>
-            시즌 {club.season.number} · <span data-league={club.season.lg}>{league}</span> · <strong data-rank={rank} style={{ color: 'var(--accent)' }}>{rank}위</strong> · {row.wins}승 {row.losses}패 {row.draws}무
-          </div>
-          <div data-promote style={{ fontSize: 13, color: 'var(--ink-mute)' }}>{top ? '가장 높은 리그입니다' : `${BBClub.PROMOTE_RANK}위 이내로 마치면 ${up} 승격`}</div>
+          <h2 data-club-name style={{ margin: 0, fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{club.name}</h2>
+          <div data-season style={{ fontSize: 15, color: 'var(--ink-soft)', ...BS_tnum }}>시즌 {club.season.number} · <span data-league={club.season.lg}>{league}</span></div>
         </div>
       </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <BS_Funds value={club.funds} />
-        <CoinPill />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', borderTop: '2px solid var(--ink)', borderBottom: '1px solid var(--hairline)' }}>
+        {cells.map(([label, value, data], i) => (
+          <div key={label} {...data} style={{ padding: '8px 0 10px 10px', borderLeft: i ? '1px solid var(--hairline)' : 0, minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-mute)' }}>{label}</div>
+            <div style={{ ...BS_digits, fontSize: 24, marginTop: 5, whiteSpace: 'nowrap', color: i ? 'var(--ink)' : 'var(--accent)' }}>{value}</div>
+          </div>
+        ))}
       </div>
+      <div data-promote style={{ fontSize: 14, color: 'var(--ink-soft)' }}>{top ? '가장 높은 리그입니다' : `${BBClub.PROMOTE_RANK}위 이내로 마치면 ${up} 승격`}</div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 12, alignItems: 'start' }}>
-        <div data-next style={{ ...BS_card, padding: 16, display: 'flex', flexDirection: 'column', gap: 14, borderTop: '3px solid var(--grass)' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '20px 28px', alignItems: 'start', marginTop: 8 }}>
+        <div data-next style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {next ? (
             <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                <span style={{ fontSize: 16, fontWeight: 800 }}>다음 경기</span>
-                <span data-day={next.day} style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-mute)', ...BS_tnum }}>{next.day} / {BBClub.GAME_DAYS}일차 · {next.home ? '홈' : '원정'}</span>
-              </div>
+              <BS_Sec title="다음 경기" right={<span data-day={next.day}>{next.day} / {BBClub.GAME_DAYS}일차 · {next.home ? '홈' : '원정'}</span>} />
               <BS_Versus away={next.home ? next.opponent : club} home={next.home ? club : next.opponent} />
               <button data-starter={sp.id} onClick={() => go('roster')} style={{
-                display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 44, padding: '6px 10px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left',
-                background: 'var(--paper)', color: 'var(--ink)', border: `1px solid ${spTired || spDown ? 'var(--danger)' : 'var(--hairline)'}`, boxSizing: 'border-box', touchAction: 'manipulation',
+                display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 52, padding: '6px 4px', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', background: 'transparent', color: 'var(--ink)',
+                border: 0, borderTop: '1px solid var(--hairline)', borderBottom: '1px solid var(--hairline)', boxShadow: spTired || spDown ? 'inset 3px 0 0 var(--danger)' : 'none', boxSizing: 'border-box', touchAction: 'manipulation',
               }}>
-                <span style={BS_label}>선발</span>
-                <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sp.name}</span>
+                <span style={{ ...BS_label, paddingLeft: spTired || spDown ? 8 : 0 }}>선발</span>
+                <span style={{ flex: 1, minWidth: 0, fontSize: 17, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sp.name}</span>
                 <BS_Cond club={club} p={sp} />
                 <BS_Energy p={sp} />
               </button>
-              {(spTired || spDown) && <p data-warn="starter" style={{ ...BS_note, color: 'var(--danger)' }}>선발 투수가 {spTired ? '아직 덜 쉬었어요' : '오늘 컨디션이 나빠요'}. 선수단에서 다른 투수를 다음 선발로 올리거나 쿠폰을 쓸 수 있어요.</p>}
-              {tired > 0 && <p data-warn="tired" style={{ ...BS_note, color: 'var(--clay)' }}>지친 주전 {tired}명 · 체력이 {BS_TIRED} 아래면 능력이 떨어져요. 후보와 바꿔 쉬게 하세요.</p>}
-              <BS_Button data-action="start" onClick={() => setSheet(true)} style={{ minHeight: 54, fontSize: 18 }}>경기 시작</BS_Button>
+              {(spTired || spDown) && <p data-warn="starter" style={{ ...BS_note, color: 'var(--danger)' }}>선발 투수가 {spTired ? '아직 덜 쉬었어요' : '오늘 컨디션이 나빠요'}. 선수단에서 다른 투수를 올리거나 쿠폰을 쓸 수 있어요.</p>}
+              <BS_Button data-action="start" onClick={() => setSheet(true)} style={{ minHeight: 56, fontSize: 19, fontWeight: 800 }}>경기 시작</BS_Button>
             </>
           ) : (
             <>
-              <span style={{ fontSize: 16, fontWeight: 800 }}>시즌 {club.season.number} 종료</span>
-              <p data-season-end style={{ ...BS_note, color: 'var(--ink-soft)' }}>최종 {done.rank}위로 마쳤습니다. 순위 보너스 {BS_num(done.bonus)}은 이미 자금에 들어갔어요. {done.promoted ? `다음 시즌은 ${up}에서 뜁니다.` : top ? '다음 시즌도 가장 높은 리그에서 뜁니다.' : `${BBClub.PROMOTE_RANK}위 안에 들지 못해 다음 시즌도 ${league}입니다.`}</p>
-              <BS_Button data-action="next-season" onClick={onNextSeason} style={{ minHeight: 54, fontSize: 18 }}>다음 시즌 시작</BS_Button>
+              <BS_Sec title={`시즌 ${club.season.number} 종료`} right={`최종 ${done.rank}위`} />
+              <p data-season-end style={{ ...BS_note, color: 'var(--ink-soft)' }}>순위 보너스 {BS_num(done.bonus)}은 이미 자금에 들어갔어요. {done.promoted ? `다음 시즌은 ${up}에서 뜁니다.` : top ? '다음 시즌도 가장 높은 리그에서 뜁니다.' : `${BBClub.PROMOTE_RANK}위 안에 들지 못해 다음 시즌도 ${league}입니다.`}</p>
+              <BS_Button data-action="next-season" onClick={onNextSeason} style={{ minHeight: 56, fontSize: 19, fontWeight: 800 }}>다음 시즌 시작</BS_Button>
             </>
           )}
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            {menu.map(([id, title, text]) => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          <div style={{ borderTop: '2px solid var(--ink)' }}>
+            {menu.map(([id, title, text, warn]) => (
               <button key={id} data-go={id} onClick={() => go(id)} style={{
-                ...BS_card, padding: '12px 14px', minHeight: 68, gridColumn: id === 'roster' ? '1 / -1' : undefined, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--ink)', touchAction: 'manipulation',
+                display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 56, padding: '0 4px', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
+                background: 'transparent', color: 'var(--ink)', border: 0, borderBottom: '1px solid var(--hairline)', touchAction: 'manipulation',
               }}>
-                <span style={{ display: 'block', fontSize: 17, fontWeight: 800 }}>{title}</span>
-                <span style={{ display: 'block', fontSize: 13, color: 'var(--ink-mute)', marginTop: 3, ...BS_tnum }}>{text}</span>
+                <span style={{ fontSize: 18, fontWeight: 800 }}>{title}</span>
+                <span data-warn={warn ? 'tired' : undefined} style={{ flex: 1, minWidth: 0, textAlign: 'right', fontSize: 14, fontWeight: warn ? 700 : 400, color: warn ? 'var(--clay)' : 'var(--ink-soft)', ...BS_tnum }}>{text}</span>
+                <span aria-hidden="true" style={{ fontSize: 22, lineHeight: 1, color: 'var(--ink-mute)' }}>›</span>
               </button>
             ))}
           </div>

@@ -16,13 +16,13 @@ function BP_EventTeam({ team, edit, onBack }) {
       <p style={BS_note}>능력치는 모두 {pit ? p.velo : p.contact}으로 같고, 체형·키·폼·구종·좌우만 바꿀 수 있어요. 이 기기에 저장됩니다.</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: 6 }}>
         {all.map(x => (
-          <button key={x.id} data-ev-player={x.id} aria-pressed={x.id === p.id} onClick={() => setPid(x.id)} style={{ minHeight: 48, borderRadius: 10, padding: '4px 6px', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', border: `2px solid ${x.id === p.id ? 'var(--accent)' : 'var(--hairline)'}`, background: 'var(--paper-warm)', color: 'var(--ink)' }}>
+          <button key={x.id} data-ev-player={x.id} aria-pressed={x.id === p.id} onClick={() => setPid(x.id)} style={{ minHeight: 48, borderRadius: 6, padding: '4px 6px', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', border: `2px solid ${x.id === p.id ? 'var(--accent)' : 'var(--hairline)'}`, background: 'var(--paper-warm)', color: 'var(--ink)' }}>
             <span style={{ display: 'block', fontSize: 14, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.number} {x.name}</span>
             <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-mute)' }}>{BS_POS[x.pos]}</span>
           </button>
         ))}
       </div>
-      <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--hairline)' }}><BS_Shot kind="player" team={team} number={p.number} pitcher={pit} left={(pit ? p.throws : p.bats) === 'L'} who={p} w={560} h={230} style={{ aspectRatio: '560 / 230' }} /></div>
+      <div style={{ borderRadius: 6, overflow: 'hidden', border: '1px solid var(--hairline)' }}><BS_Shot kind="player" team={team} number={p.number} pitcher={pit} left={(pit ? p.throws : p.bats) === 'L'} who={p} w={560} h={230} style={{ aspectRatio: '560 / 230' }} /></div>
       <div style={{ ...BS_card, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontSize: 18, fontWeight: 800 }}>{p.number} {p.name} <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-mute)' }}>{BS_POS[p.pos]}</span></div>
         <div style={row}>
@@ -52,7 +52,7 @@ function BP_EventTeam({ team, edit, onBack }) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(92px, 1fr))', gap: 6 }}>
               {BBClub.ALL_PITCHES.map(k => {
                 const on = p.pitches.includes(k), fixed = k === 'fast';
-                return <button key={k} data-option={'pitch:' + k} aria-pressed={on} disabled={fixed} onClick={() => edit(t => BBClub.setPitches(t, p.id, on ? p.pitches.filter(x => x !== k) : [...p.pitches, k]))} style={{ minHeight: 44, borderRadius: 10, fontFamily: 'inherit', fontSize: 15, fontWeight: 700, cursor: fixed ? 'default' : 'pointer', border: `1px solid ${on ? 'var(--accent)' : 'var(--hairline)'}`, background: on ? 'var(--accent)' : 'var(--paper)', color: on ? 'var(--accent-ink)' : 'var(--ink-soft)' }}>{BS_PITCH[k]}</button>;
+                return <button key={k} data-option={'pitch:' + k} aria-pressed={on} disabled={fixed} onClick={() => edit(t => BBClub.setPitches(t, p.id, on ? p.pitches.filter(x => x !== k) : [...p.pitches, k]))} style={{ minHeight: 44, borderRadius: 6, fontFamily: 'inherit', fontSize: 15, fontWeight: 700, cursor: fixed ? 'default' : 'pointer', border: `1px solid ${on ? 'var(--accent)' : 'var(--hairline)'}`, background: on ? 'var(--accent)' : 'var(--paper)', color: on ? 'var(--accent-ink)' : 'var(--ink-soft)' }}>{BS_PITCH[k]}</button>;
               })}
             </div>
           </div>
