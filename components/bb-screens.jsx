@@ -544,7 +544,7 @@ function BS_Versus({ away, home, score }) {
 const BS_RIVAL = { color: '#c0392b', color2: '#fff' };
 function BS_Main({ club, account, go, onCreate }) {
   const team = club || { color: BS_COLORS[0], color2: '#fff' };
-  const bat = club ? club.lineup[3] : { number: 7 }, pit = club ? club.pitchers[0] : { number: 1 };
+  const pit = club ? club.pitchers[0] : { number: 1 };
   const next = club && BBClub.nextGame(club);
   const shot = { height: '100%' };
   const modes = [
@@ -552,8 +552,6 @@ function BS_Main({ club, account, go, onCreate }) {
       !club ? '아직 구단이 없어요' : `${club.name} · ${BS_league(club.season.lg)} ${BS_rank(club).rank}위 · ${next ? `다음 경기 ${next.day}/${BBClub.GAME_DAYS}일차` : '시즌 종료'}`,
       club ? '이어하기' : '구단 만들기', () => (club ? go('home') : onCreate()),
       <BS_Shot kind="park" team={team} w={520} h={220} style={shot} />],
-    ['solo', '선수 육성', 'PvE', '선수 한 명을 만들어 신인부터 키웁니다.', '준비 중인 모드예요', '준비 중', null,
-      <BS_Shot kind="player" team={team} number={bat.number} who={bat} w={520} h={220} style={shot} />],
     ['pvp', '친구 대결', 'PvP', '방 코드로 만나는 1:1 실시간 경기 · 1~3이닝', `${club ? '내 구단 또는 ' : ''}이벤트 팀(전력 ${BBClub.EVENT_TIERS.join(' · ')})`, '방 만들기', () => go('pvp'),
       <span style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', height: '100%' }}>
         <BS_Shot kind="player" team={team} number={pit.number} pitcher who={pit} w={240} h={220} style={shot} />
@@ -589,9 +587,9 @@ function BS_Main({ club, account, go, onCreate }) {
         <CoinPill />
       </div>
       {head('싱글 플레이', 'PvE · 컴퓨터 상대')}
-      {modes.slice(0, 2).map(banner)}
+      {banner(modes[0])}
       {head('멀티 플레이', 'PvP · 친구와 1:1')}
-      {banner(modes[2])}
+      {banner(modes[1])}
       <div style={{ marginTop: 8 }}><BS_Account {...account} /></div>
     </BS_Page>
   );

@@ -488,7 +488,7 @@ function BD_drawPitch(ctx, c, s, m, o) {
   s.fielders.forEach((f, n) => { if (n !== 1 && !(mound && n === 0)) far.push({ x: f.x, y: f.y, col: ft.color, pants: BD_pants(s, s.fldSide), cap: ft.color2, num: n ? ft.lineup[f.i] && ft.lineup[f.i].number : null, pit: n === 0, fld: true, left: n === 0 && ft.pitchers[s.mound[s.fldSide]].throws === 'L' }); });
   for (const r of s.runners) if (!r.out && !r.scored && r.from > 0) far.push({ x: r.x, y: r.y, col: bt.color, cap: bt.color2, pants: BD_pants(s, s.batSide), run: r.p !== r.target ? (r.p * 9) % 1 : null });
   far.sort((a, b) => cz(b.x, b.y) - cz(a.x, a.y));
-  const wind = sel && sel.stage === 'windup' ? BD_clamp((BD_frac(s) - sel.at) / 30, 0, 1) * 0.75 : s.phase === 'flight' && s.pitch ? 0.75 + 0.25 * BD_clamp((BD_frac(s) - s.pitch.t0) / 12, 0, 1) : 0;
+  const wind = s.phase === 'flight' && s.pitch ? 0.75 + 0.25 * BD_clamp((BD_frac(s) - s.pitch.t0) / 12, 0, 1) : sel && sel.stage === 'windup' ? BD_clamp((BD_frac(s) - sel.at) / 30, 0, 1) * 0.75 : 0;
   for (const f of c.gl ? [] : far) {
     const p = BD_pt(c, f.x, f.y, 0);
     if (cz(f.x, f.y) < 1 || p[0] < -60 || p[0] > c.cx * 2 + 60) continue;

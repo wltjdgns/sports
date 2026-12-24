@@ -370,7 +370,8 @@ const POSE = {
 // z out of the chest): aL/aR the upper arms, bL/bR the forearms. The stages are the ones a real delivery goes through:
 // set, leg lift, the hands break as the stride starts, foot strike with the elbows level and the forearm up, the chest
 // square to the plate with the forearm laid back, release with the trunk bent forward and tipped to the glove side,
-// the arm finishing across the body over a braced front leg, and the landing. The ball leaves at 0.76.
+// the arm carried on long and low across the body to outside the front knee with the chest down over the thigh,
+// and the back leg landing. The ball leaves at 0.76.
 const leg = (dx, dy, dz) => { const l = Math.hypot(dx, dy, dz); return [Math.atan2(-dz, -dy) / D, 0, Math.asin(dx / l) / D]; };
 const PITCH = [
   [0, pose({ d: 1, tw: -90, hd: [0, 80, 0], sp: [3, 0, 0], aL: [0.15, -0.95, 0.25], bL: [-0.75, 0.35, 0.55], aR: [-0.15, -0.95, 0.25], bR: [0.75, 0.35, 0.55], hL: leg(0.07, -1, 0.04), kL: 5, hR: leg(-0.07, -1, 0.04), kR: 5 })],
@@ -379,8 +380,8 @@ const PITCH = [
   [0.58, pose({ d: 1, tw: -60, fw: 0.95, hd: [0, 78, 4], sp: [0, -26, 6], aL: [0.9, 0.08, 0.42], bL: [0.5, -0.25, 0.83], aR: [-0.95, 0.04, -0.3], bR: [-0.2, 0.94, -0.28], hL: leg(0.75, -0.55, 0.36), kL: 44, hR: leg(-0.72, -0.66, -0.2), kR: 18 })],
   [0.68, pose({ d: 1, tw: 0, fw: 1.15, hd: [4, 8, 0], sp: [-15, -12, -3], aL: [0.38, -0.88, 0.28], bL: [-0.25, 0.6, 0.76], aR: [-0.96, 0.12, -0.24], bR: [-0.12, 0.22, -0.97], hL: leg(0.12, -0.7, 0.7), kL: 52, hR: leg(-0.14, -0.84, -0.52), kR: 52 })],
   [0.76, pose({ d: 1, tw: 14, fw: 1.26, hd: [-22, -16, 12], sp: [26, 16, -14], aL: [0.32, -0.9, 0.3], bL: [-0.22, 0.68, 0.7], aR: [-0.72, 0.66, 0.2], bR: [-0.62, 0.7, 0.36], hL: leg(0.08, -0.84, 0.54), kL: 26, hR: leg(-0.2, -0.76, -0.62), kR: 70 })],
-  [0.87, pose({ d: 1, tw: 34, fw: 1.3, hd: [-36, -34, 8], sp: [46, 40, -10], aL: [0.32, -0.85, -0.3], bL: [0, 0.62, 0.78], aR: [0.25, -0.76, 0.6], bR: [0.52, -0.7, 0.49], hL: leg(0.05, -0.8, 0.6), kL: 30, hR: leg(-0.55, -0.68, -0.48), kR: 84 })],
-  [1, pose({ d: 1, tw: 48, fw: 1.3, hd: [-22, -40, 0], sp: [34, 20, 0], aL: [0.22, -0.9, 0.38], bL: [-0.1, 0.1, 0.99], aR: [-0.15, -0.9, 0.4], bR: [0.2, -0.3, 0.93], hL: leg(0.18, -0.82, 0.54), kL: 44, hR: leg(-0.46, -0.8, 0.38), kR: 44 })],
+  [0.87, pose({ d: 1, tw: 34, fw: 1.3, hd: [-44, -34, 8], sp: [60, 38, -10], aL: [0.32, -0.85, -0.3], bL: [0, 0.62, 0.78], aR: [0.42, -0.3, 0.86], bR: [0.5, -0.42, 0.76], hL: leg(0.05, -0.8, 0.6), kL: 34, hR: leg(-0.55, -0.6, -0.58), kR: 90 })],
+  [1, pose({ d: 1, tw: 52, fw: 1.3, hd: [-34, -44, 0], sp: [48, 26, -4], aL: [0.22, -0.9, 0.38], bL: [-0.1, 0.1, 0.99], aR: [0.5, -0.5, 0.7], bR: [0.42, -0.68, 0.6], hL: leg(0.18, -0.82, 0.54), kL: 50, hR: leg(-0.5, -0.8, 0.34), kR: 46 })],
 ];
 // Other arms: the foot-strike, laid-back, release and finish keys changed.
 const vary = (keys, ch) => keys.map((k, i) => [k[0], ch[i] ? { ...k[1], ...ch[i] } : k[1]]);
@@ -490,6 +491,12 @@ function batPose(form, load, sw) {
 function runPose(t) {
   const a = t * Math.PI * 2, s = Math.sin(a);
   return pose({ sp: [14, 0, 0], hd: [-10, 0, 0], sL: [42 * s, 0, 6], eL: [-86, 0, 0], sR: [-42 * s, 0, -6], eR: [-86, 0, 0], hL: [-12 - 42 * s, 0, 2], kL: 12 + 66 * Math.max(0, Math.cos(a)), hR: [-12 + 42 * s, 0, -2], kR: 12 + 66 * Math.max(0, -Math.cos(a)) });
+}
+// After the pitch: down in a fielding stance facing the plate, and the short steps back to the rubber (t in steps, fw metres still to go).
+const GUARD = pose({ sp: [26, 0, 0], hd: [-18, 0, 0], sL: [-42, 0, -10], eL: [-84, 0, 0], sR: [-38, 0, 10], eR: [-80, 0, 0], hL: [-44, 0, 9], kL: 62, hR: [-44, 0, -9], kR: 62 });
+function backStep(t, fw) {
+  const a = t * Math.PI * 2, c = Math.sin(a);
+  return pose({ fw, sp: [8, 0, 0], hd: [-6, 0, 0], sL: [-10 + 8 * c, 0, 7], eL: [-40, 0, 0], sR: [-10 - 8 * c, 0, -7], eR: [-40, 0, 0], hL: [-10 + 16 * c, 0, 4], kL: 10 + 34 * Math.max(0, Math.cos(a)), hR: [-10 - 16 * c, 0, -4], kR: 10 + 34 * Math.max(0, -Math.cos(a)) });
 }
 // A fielder's throw is the second half of the delivery made on the spot: 0.5 the arm back, 0.76 the ball away, 1 the finish.
 const throwPose = u => { const p = keyed(PITCH, u); p.fw = 0; return p; };
@@ -708,7 +715,8 @@ function render(host, W, H, dpr, s, m, o) {
     f.key = key; f.last = [x, y];
     place(f, x, y, dx, dy, p, { ...opt, scale: big, who, far: !pitchView });
   };
-  const sel = s.sel, wind = sel && sel.stage === 'windup' ? clamp((frac(s) - sel.at) / 30, 0, 1) * 0.76 : s.phase === 'flight' && s.pitch ? 0.76 + 0.24 * clamp((frac(s) - s.pitch.t0) / 14, 0, 1) : 0;
+  // the ball in the air comes first: the computer's choice stays at 'windup' all through the flight, and the arm has to come through
+  const sel = s.sel, wind = s.phase === 'flight' && s.pitch ? 0.76 + 0.24 * clamp((frac(s) - s.pitch.t0) / 16, 0, 1) : sel && sel.stage === 'windup' ? clamp((frac(s) - sel.at) / 30, 0, 1) * 0.76 : 0;
   // Fielding and running moves, read off what has changed since the last frame: who has just got the ball, who has just let it go.
   // A.f[i]: fielder i's move { dive, got (when, ms), z (how high the ball was), thr (the throw to come: tick, base), rel (released, ms), to, u }
   // A.r[i]: the slide of the runner with lineup index i { to (the base), end (when he reached it, ms) }, A.ms[i]: when fielder i last stood still
@@ -726,7 +734,17 @@ function render(host, W, H, dpr, s, m, o) {
     const moving = now - mv[i] < 120;
     (m.was || (m.was = []))[i] = [f.x, f.y];
     if (pitchView && i === 1) { if (mound) put('c', ft, s.fldSide, null, 0, -1.3, [0, 10], POSE.crouch, {}); return; }
-    if (pitchView && i === 0) { const pp = keyed(PITCHES[P.pitchForm] || PITCH, wind); if (!wind) pp.sp[0] += Math.sin(now / 700) * 1.4; return put('f0', ft, s.fldSide, P, f.x, f.y, [0, 0], pp, { left: P && P.throws === 'L' }); }
+    if (pitchView && i === 0) {
+      // the delivery; then he comes down square to the plate ready to field, and once the pitch is dead steps back up to the rubber
+      const K = PITCHES[P.pitchForm] || PITCH, since = s.phase === 'flight' && s.pitch ? frac(s) - s.pitch.t0 : 0, back = m.pd ? (now - m.pd.at) / 950 : 1;
+      let pp = keyed(K, wind);
+      if (wind) { if (since > 20) pp = mix(pp, { ...GUARD, fw: pp.fw }, smooth(clamp((since - 20) / 14, 0, 1))); m.pd = { at: now, p: pp }; }
+      else if (back < 1) {
+        const step = backStep(now / 460, m.pd.p.fw * (1 - smooth(clamp((back - 0.1) / 0.7, 0, 1))));
+        pp = back < 0.22 ? mix(m.pd.p, step, smooth(back / 0.22)) : back < 0.72 ? step : mix(step, pp, smooth((back - 0.72) / 0.28));
+      } else { m.pd = null; pp.sp[0] += Math.sin(now / 700) * 1.4; }
+      return put('f0', ft, s.fldSide, P, f.x, f.y, [0, 0], pp, { left: P && P.throws === 'L' });
+    }
     const left = P && P.throws === 'L', idle = moving ? runPose((now / 420) % 1) : i === 1 ? POSE.crouch : POSE.ready;
     if (pitchView) return put('f' + i, ft, s.fldSide, P, f.x, f.y, [0, 0], idle, { run: moving, left });
     if (!moving || A.ms[i] == null) A.ms[i] = now;
@@ -858,4 +876,4 @@ function shot(kind, o, w, h) {
   return url;
 }
 
-window.BD3 = { render, shot, ahead, THREE, mkFigure, place, dress, POSE, FIELD, DIVE, RISE, PITCH, PITCHES, batPose, throwPose, keyed, mix, runPose, state: S, init };
+window.BD3 = { render, shot, ahead, THREE, mkFigure, place, dress, POSE, FIELD, DIVE, RISE, PITCH, PITCHES, GUARD, backStep, batPose, throwPose, keyed, mix, runPose, state: S, init };
