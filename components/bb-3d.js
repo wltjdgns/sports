@@ -195,6 +195,9 @@ const SPEC = {
   normal: { hs: 0.98, ls: 1.04, ts: 1.02, as: 1.02, th: 1.22, cw: 1.2, waist: 1, belly: 0, leg: 1.02, arm: 1.06, neck: 1.05, splay: 6 },
   big: { hs: 1.02, ls: 0.97, ts: 1.05, as: 1, th: 1.32, cw: 1.12, waist: 1.26, belly: 0.04, leg: 1.1, arm: 1.12, neck: 1.2, splay: 12 },
 };
+// The cartoon cut of all three: a bigger head, hands and feet on a shorter body (about five heads tall), and a longer bat to match.
+const CUT = { hs: 1.5, ls: 0.84, ts: 0.9, th: 1.1 }, EXT = 1.22, BAT = 1.25;
+for (const k in SPEC) for (const m in CUT) SPEC[k][m] *= CUT[m];
 let GRAD = null, LINE = null;
 // cartoon shading in three steps, and a dark outline made by pushing a back-facing copy out along its normals
 function toon(color, o) {
@@ -204,7 +207,7 @@ function toon(color, o) {
 function lineMat() {
   if (!LINE) {
     LINE = new THREE.MeshBasicMaterial({ color: '#1c2340', side: THREE.BackSide });
-    LINE.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * 0.011;'); };
+    LINE.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * 0.014;'); };
   }
   return LINE;
 }
@@ -310,7 +313,7 @@ function mkRig(build) {
   // head: the joint is at the top of the neck
   const hd = joint(sp, 'hd', 0, neckY + 0.05, 0), hy = R * 1.05;
   add(hd, geo('head', () => merge([[ball(R), 0, hy, 0, 0.9, 1.1, 0.98], [ball(R * 0.78), 0, hy - R * 0.42, R * 0.1, 0.86, 0.78, 0.9], [ball(R * 0.2), R * 0.88, hy - R * 0.05, -R * 0.02, 0.45, 1, 0.7], [ball(R * 0.2), -R * 0.88, hy - R * 0.05, -R * 0.02, 0.45, 1, 0.7], [ball(R * 0.13), 0, hy - R * 0.2, R * 0.94, 0.8, 1.1, 1]])), null, { line: true });
-  const e = R * 0.116;
+  const e = R * 0.157;
   add(hd, geo('eyes', () => merge([-1, 1].map(sx => [ball(e), sx * R * 0.34, hy + R * 0.04, R * 0.82, 1.5, 0.8, 0.4]))), M.white, { flat: true });
   add(hd, geo('pupils', () => merge([...[-1, 1].map(sx => [ball(e * 0.62), sx * R * 0.34, hy + R * 0.04, R * 0.85, 1, 1, 0.4]), [new THREE.BoxGeometry(R * 0.34, R * 0.045, R * 0.04), 0, hy - R * 0.52, R * 0.8]])), M.dark, { flat: true });
   add(hd, geo('hair', () => merge([[ball(R), 0, hy - R * 0.1, -R * 0.16, 0.93, 0.95, 0.92], ...[-1, 1].map(sx => [new THREE.BoxGeometry(R * 0.34, R * 0.06, R * 0.05), sx * R * 0.36, hy + R * 0.2, R * 0.84, 1, 1, 1, 0, -sx * 0.12])])), M.hair, { flat: true });
@@ -326,10 +329,11 @@ function mkRig(build) {
     const el = joint(sj, 'e' + s, 0, -ua, 0);
     add(el, geo('fore', () => limb(fa, 0.046 * A, 0.05 * A, 0.033 * A, 0.3)), null, { line: true });
     const h = J['hand' + s] = joint(el, 'w' + s, 0, -fa - 0.045 * T, 0);
-    add(h, geo('hand' + s, () => merge([[ball(0.05 * T), 0, 0, 0, 0.8, 1.15, 0.6], [ball(0.02 * T), -sx * 0.035 * T, 0.01, 0.025 * T, 0.8, 1.4, 0.8]])), null, { line: true });
+    add(h, geo('hand' + s, () => merge([[ball(0.05 * T * EXT), 0, 0, 0, 0.8, 1.15, 0.6], [ball(0.02 * T), -sx * 0.035 * T, 0.01, 0.025 * T, 0.8, 1.4, 0.8]])), null, { line: true });
   }
   const glove = add(J.handL, geo('glove', () => merge([[ball(0.1 * T), 0, -0.03, 0.01, 0.95, 1.15, 0.5], [ball(0.045 * T), -0.06 * T, 0.02, 0.01, 0.7, 1.2, 0.5]])), M.glove, { line: true });
   const bat = joint(J.handR, 'bat', 0, 0, 0);
+  bat.scale.setScalar(BAT);
   add(bat, geo('bat', () => merge([[new THREE.CylinderGeometry(0.034, 0.014, 0.86, 10), 0, 0.27, 0], [ball(0.024), 0, -0.16, 0]])), M.bat, { line: true });
   // legs: knee-length trousers, long socks with a stripe, shoes
   for (const [s, sx] of [['L', 1], ['R', -1]]) {
@@ -339,13 +343,13 @@ function mkRig(build) {
     add(kj, geo('knee', () => limb(sh * 0.42, 0.07 * L, 0.074 * L, 0.066 * L, 0.5)), null, { tag: 'pants', line: true });
     add(kj, geo('sock', () => limb(sh, 0.06 * L, 0.072 * L, 0.04 * T, 0.32)), null, { tag: 'sock', line: true });
     add(kj, geo('stripe', () => new THREE.CylinderGeometry(0.066 * L, 0.066 * L, 0.02, 14)), null, { tag: 'trim', flat: true }).position.y = -sh * 0.45;
-    J['foot' + s] = add(kj, geo('shoe', () => merge([[ball(0.062 * T), 0, 0, 0, 0.95, 0.72, 2.1]])), M.dark, { line: true });
+    J['foot' + s] = add(kj, geo('shoe', () => merge([[ball(0.062 * T * EXT), 0, 0, 0, 0.95, 0.72, 2.1]])), M.dark, { line: true });
     J['foot' + s].position.set(0, -sh - 0.025, 0.05 * T);
   }
   // every build stands 1.84 m at a height of 180
   const norm = 1.84 / (hipY + 0.12 + neckY + 0.05 + R * 2.32);
   inner.scale.setScalar(norm);
-  return { inner, J, tagged, lines, num, numF, glove, bat, helmet, hipY, norm, foot: 0.045 * T, ua, fb: fa + 0.045 * T, splay: S.splay, look: null, numKey: null, far: false };
+  return { inner, J, tagged, lines, num, numF, glove, bat, helmet, hipY, norm, foot: 0.045 * T * EXT, ua, fb: fa + 0.045 * T, splay: S.splay, look: null, numKey: null, far: false };
 }
 // A place in the cast: one player at a time, in whichever build that player has.
 function mkFigure() {
@@ -550,8 +554,19 @@ function place(f, x, y, dx, dy, p, o) {
   f.root.position.y = p.up * k;
   if (!o.bat) return;
   // the lower hand takes the handle just under the upper one: turn the shoulder and bend the elbow until it reaches
-  f.root.updateMatrixWorld(true);
-  const d = J.sp.worldToLocal(J.bat.localToWorld(VT.set(0, -0.1, 0))).sub(J.sL.position), A = g.ua, B = g.fb, len = clamp(d.length(), 0.08, A + B - 0.005);
+  // (short arms across a broad chest: the top arm first gives, a few degrees at a time and whichever way helps most, until the other hand can get there)
+  const A = g.ua, B = g.fb, d = VT, far = () => { f.root.updateMatrixWorld(true); return J.sp.worldToLocal(J.bat.localToWorld(d.set(0, -0.1 / BAT, 0))).sub(J.sL.position).length(); };
+  for (let n = 0, now = far(); n < 16 && now > A + B - 0.005; n++) {
+    let best = null;
+    for (const [j, ax] of [[J.sR, 'x'], [J.sR, 'y'], [J.sR, 'z'], [J.eR, 'x']]) for (const sg of [-1, 1]) {
+      j.rotation[ax] += sg * 4 * D; const l = far(); j.rotation[ax] -= sg * 4 * D;
+      if (!best || l < best[0]) best = [l, j, ax, sg];
+    }
+    if (best[0] >= now) break;
+    best[1].rotation[best[2]] += best[3] * 4 * D; now = best[0];
+  }
+  far();
+  const len = clamp(d.length(), 0.08, A + B - 0.005);
   const bend = Math.PI - Math.acos(clamp((A * A + B * B - len * len) / (2 * A * B), -1, 1));
   J.eL.rotation.set(-bend, 0, 0);
   J.sL.quaternion.setFromUnitVectors(VU.set(0, -A - B * Math.cos(bend), B * Math.sin(bend)).normalize(), d.normalize());
