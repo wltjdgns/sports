@@ -416,25 +416,27 @@ const PITCHES = [PITCH,
     7: { fw: 1.48 },
   }),
 ];
-// Batting, right-handed. Four ways to stand in, each with its own load (the weight goes back and the hands with it while the
+// Batting, right-handed. Four ways to stand in: bent over the plate from the hips with the knees soft, the hands up by the
+// back shoulder and the bat laid back over it (its angles come from tests/harness/poses.html?set=try, which turns a
+// direction for the barrel into them). Each has its own load (the weight goes back and the hands with it while the
 // pitch is on its way), then one swing: the hips fire first with the hands still back, contact with the front leg braced
 // and the back knee driven in, the arms long through the ball, and the bat carried round over the front shoulder.
 const STANCE = [
-  pose({ sp: [8, -16, 0], hd: [0, 72, 0], sR: [-42, 0, -18], eR: [-112, 0, 0], hL: [-18, 0, 15], kL: 28, hR: [-18, 0, -15], kR: 28, bat: [150, 0, 18] }),
-  pose({ tw: 30, sp: [8, -34, 0], hd: [0, 46, 0], sR: [-42, 0, -18], eR: [-112, 0, 0], hL: [-12, 0, 26], kL: 18, hR: [-22, 0, -12], kR: 32, bat: [150, 0, 18] }),
-  pose({ sp: [32, -16, 0], hd: [-20, 72, 0], sR: [-42, 0, -18], eR: [-112, 0, 0], hL: [-44, 0, 22], kL: 64, hR: [-44, 0, -22], kR: 64, bat: [118, 0, 30] }),
-  pose({ sp: [2, -12, 0], hd: [0, 72, 0], sR: [-72, 0, -14], eR: [-122, 0, 0], hL: [-5, 0, 7], kL: 8, hR: [-5, 0, -7], kR: 8, bat: [166, 0, 8] }),
+  pose({ lean: 10, sp: [12, -14, 0], hd: [-10, 72, 0], sR: [-48, 20, -40], eR: [-135, 0, 0], hL: [-30, 14, 16], kL: 38, hR: [-30, -14, -16], kR: 38, bat: [102, -11, 86] }),
+  pose({ lean: 10, tw: 30, sp: [12, -34, 0], hd: [-10, 46, 0], sR: [-48, 20, -40], eR: [-135, 0, 0], hL: [-22, 14, 26], kL: 26, hR: [-32, -14, -12], kR: 40, bat: [104, -13, 80] }),
+  pose({ lean: 8, sp: [24, -16, 0], hd: [-22, 72, 0], sR: [-48, 20, -40], eR: [-135, 0, 0], hL: [-50, 14, 22], kL: 66, hR: [-50, -14, -22], kR: 66, bat: [89, -27, 81] }),
+  pose({ lean: 5, sp: [5, -12, 0], hd: [-4, 72, 0], sR: [-66, 20, -36], eR: [-138, 0, 0], hL: [-12, 14, 8], kL: 14, hR: [-12, -14, -8], kR: 14, bat: [101, 24, 103] }),
 ];
 const LOAD = [
-  pose({ tw: -14, sd: -0.07, sp: [10, -32, 5], hd: [0, 98, 0], sR: [-52, 0, -36], eR: [-120, 0, 0], hL: [-38, 0, 8], kL: 56, hR: [-26, 0, -16], kR: 40, bat: [136, 0, 36] }),
-  pose({ tw: -6, sd: -0.07, sp: [10, -32, 5], hd: [0, 90, 0], sR: [-52, 0, -36], eR: [-120, 0, 0], hL: [-30, 0, 12], kL: 44, hR: [-26, 0, -16], kR: 40, bat: [136, 0, 36] }),
-  pose({ tw: -10, sd: -0.05, sp: [32, -32, 5], hd: [-20, 94, 0], sR: [-50, 0, -36], eR: [-118, 0, 0], hL: [-52, 0, 14], kL: 76, hR: [-48, 0, -22], kR: 70, bat: [116, 0, 40] }),
-  pose({ tw: -20, sd: -0.11, sp: [6, -36, 7], hd: [0, 104, 0], sR: [-64, 0, -30], eR: [-124, 0, 0], hL: [-92, 0, 2], kL: 106, hR: [-20, 0, -12], kR: 32, bat: [150, 0, 26] }),
+  pose({ lean: 10, tw: -14, sd: -0.07, sp: [12, -30, 4], hd: [-10, 98, 0], sR: [-50, 34, -46], eR: [-138, 0, 0], hL: [-44, 10, 8], kL: 60, hR: [-34, -14, -16], kR: 46, bat: [97, -19, 95] }),
+  pose({ lean: 10, tw: -6, sd: -0.07, sp: [12, -30, 4], hd: [-10, 90, 0], sR: [-50, 34, -46], eR: [-138, 0, 0], hL: [-38, 10, 12], kL: 50, hR: [-34, -14, -16], kR: 46, bat: [102, -18, 91] }),
+  pose({ lean: 8, tw: -10, sd: -0.05, sp: [24, -32, 4], hd: [-22, 94, 0], sR: [-50, 34, -46], eR: [-138, 0, 0], hL: [-58, 10, 14], kL: 78, hR: [-54, -14, -22], kR: 72, bat: [88, -35, 86] }),
+  pose({ lean: 5, tw: -20, sd: -0.11, sp: [8, -36, 6], hd: [-4, 104, 0], sR: [-58, 34, -42], eR: [-138, 0, 0], hL: [-96, 0, 2], kL: 106, hR: [-24, -14, -12], kR: 34, bat: [109, -1, 113] }),
 ];
 const SWING = [
-  [0.12, pose({ tw: 30, sd: 0.06, sp: [12, -26, 6], hd: [4, 44, 0], sR: [-40, 0, -30], eR: [-124, 0, 0], hL: [-22, 0, 28], kL: 22, hR: [-10, 0, -18], kR: 46, bat: [108, 0, 62] })],
-  [0.26, pose({ tw: 78, sd: 0.16, sp: [16, 22, 10], hd: [18, -56, 0], sR: [-66, 0, 20], eR: [-28, 0, 0], hL: leg(0.12, -0.88, 0.46), kL: 6, hR: leg(-0.08, -0.95, -0.3), kR: 34, bat: [0, 0, 94] })],
-  [0.42, pose({ tw: 98, sd: 0.2, sp: [10, 46, 6], hd: [8, -90, 0], sR: [-88, 0, 34], eR: [-8, 0, 0], hL: leg(-0.05, -0.88, 0.47), kL: 4, hR: leg(0.04, -0.94, -0.33), kR: 32, bat: [-30, 0, 70] })],
+  [0.12, pose({ lean: 8, tw: 30, sd: 0.06, sp: [12, -26, 6], hd: [4, 44, 0], sR: [-40, 0, -30], eR: [-124, 0, 0], hL: [-22, 0, 28], kL: 22, hR: [-10, 0, -18], kR: 46, bat: [108, 0, 62] })],
+  [0.26, pose({ lean: 6, tw: 78, sd: 0.16, sp: [16, 22, 10], hd: [18, -56, 0], sR: [-66, 0, 20], eR: [-28, 0, 0], hL: leg(0.12, -0.88, 0.46), kL: 6, hR: leg(-0.08, -0.95, -0.3), kR: 34, bat: [0, 0, 94] })],
+  [0.42, pose({ lean: 3, tw: 98, sd: 0.2, sp: [10, 46, 6], hd: [8, -90, 0], sR: [-88, 0, 34], eR: [-8, 0, 0], hL: leg(-0.05, -0.88, 0.47), kL: 4, hR: leg(0.04, -0.94, -0.33), kR: 32, bat: [-30, 0, 70] })],
   [0.7, pose({ tw: 110, sd: 0.2, sp: [2, 72, -6], hd: [0, -108, 0], sR: [-112, 0, 58], eR: [-84, 0, 0], hL: leg(-0.14, -0.88, 0.44), kL: 6, hR: leg(0.1, -0.93, -0.35), kR: 30, bat: [-140, 0, 44] })],
   [1, pose({ tw: 114, sd: 0.18, sp: [-4, 80, -8], hd: [0, -112, 0], sR: [-124, 0, 62], eR: [-110, 0, 0], hL: leg(-0.16, -0.89, 0.42), kL: 8, hR: leg(0.12, -0.93, -0.34), kR: 30, bat: [-178, 0, 30] })],
 ];
@@ -796,6 +798,11 @@ function render(host, W, H, dpr, s, m, o) {
       p = mix(idle, FIELD.mid, w);
       if (w > 0.3) run = false;
     }
+    // a tag: the glove goes down to a runner coming in who is not forced (a force only needs the foot on the bag)
+    if (b.mode === 'held' && b.holder === i && !(a && (a.rel || a.thr))) for (const r of s.runners) {
+      const d = r.out || r.scored || r.forceTo != null || Number.isInteger(r.p) ? 9 : Math.hypot(r.x - f.x, r.y - f.y);
+      if (d < 4) { p = mix(p, FIELD.lo, smooth(clamp(1 - (d - 1) / 3, 0, 1))); face = [r.x, r.y]; run = false; }
+    }
     put('f' + i, ft, s.fldSide, P, f.x, f.y, face, p, { run, left, soft: true });
   });
   for (const r of s.runners) {
@@ -823,7 +830,14 @@ function render(host, W, H, dpr, s, m, o) {
     let bp = bunt ? POSE.bunt : batPose(B.batForm, m.load, sw);
     // once the swing is over he comes back to the stance, instead of holding the finish until the next pitch
     if (back > 0 && !bunt) { bp = mix(bp, batPose(B.batForm, 0, 0), smooth(back)); if (back >= 1) { m.swingAt = null; m.load = 0; } }
-    if (!bunt && !sw) { const idle = 1 - m.load; bp.bat = [bp.bat[0], bp.bat[1], bp.bat[2] + Math.sin(now / 240) * 5 * idle]; bp.sp = [bp.sp[0] + Math.sin(now / 480) * 1.6 * idle, bp.sp[1], bp.sp[2]]; }
+    // waiting: the barrel circles a little, the knees give and the shoulders rock with them
+    if (!bunt && !sw) {
+      const idle = 1 - m.load, a = now / 330, bob = (Math.sin(now / 560) + 1) * 2.5 * idle;
+      bp.bat = [bp.bat[0] + Math.sin(a) * 4 * idle, bp.bat[1], bp.bat[2] + Math.cos(a) * 6 * idle];
+      bp.sp = [bp.sp[0] + Math.sin(now / 560) * 1.5 * idle, bp.sp[1] + Math.sin(now / 1120) * 2.5 * idle, bp.sp[2]];
+      bp.kL += bob; bp.kR += bob;
+      bp.hL = [bp.hL[0] - bob / 2, bp.hL[1], bp.hL[2]]; bp.hR = [bp.hR[0] - bob / 2, bp.hR[1], bp.hR[2]];
+    }
     put('b', bt, s.batSide, B, -0.98 * dir, 0.2, [-0.98 * dir + dir, 0.2], bp, { left: B.bats === 'L', bat: true });
     const bj = figs[n - 1] && figs[n - 1].cur.J.bat, tr = m.sweep || (m.sweep = []);
     if (!bunt && sw > 0 && sw < 0.62 && bj) { bj.updateWorldMatrix(true, false); tr.push([bj.localToWorld(new THREE.Vector3(0, 0.18, 0)), bj.localToWorld(new THREE.Vector3(0, 0.7, 0))]); if (tr.length > 9) tr.shift(); } else if (tr.length) tr.shift();

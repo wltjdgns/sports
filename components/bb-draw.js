@@ -324,6 +324,7 @@ const BD_DELIV = [
   [1, 0.15, -0.14, [-0.2, 0.14], [-0.27, 0.03], [0.16, 0.22], [0.24, 0.14], [-0.23, 0.44], [-0.18, 0.36], [0.0, 0.42], [-0.17, 0.22]],
 ];
 // A big-headed player with feet at (x, y); h is the height in pixels.
+const BD_POS = ['투수', '포수', '1루수', '2루수', '3루수', '유격수', '좌익수', '중견수', '우익수'];
 // o: { col, cap, pants, num, pose: 'stand' | 'ready' | 'run' | 'throw' | 'pitch', t (stride phase, or delivery 0..1), left, label }
 function BD_figure(ctx, x, y, h, o) {
   const sg = o.left ? -1 : 1, ow = Math.max(1, h * 0.032), col = o.col, pose = o.pose || 'stand', t = o.t || 0, s = Math.sin(t * Math.PI * 2);
@@ -530,7 +531,7 @@ function BD_drawPitch(ctx, c, s, m, o) {
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = BD_OUT;
-    for (const [str, size, dy, fill] of [[String(m.speed.kmh), px, 0, '#ffffff'], ['km/h', px * 0.42, px * 0.72, '#ffffff'], [(typeof BM_PITCH !== 'undefined' && BM_PITCH[m.speed.type]) || '', px * 0.5, px * 1.32, col]]) {
+    for (const [str, size, dy, fill] of [[String(m.speed.kmh), px, 0, '#ffffff'], ['km/h', px * 0.42, px * 0.72, '#ffffff'], [(typeof BM_PITCH !== 'undefined' && BM_PITCH[m.speed.type]) || '', px * 0.5, px * 1.32, col], [m.speed.call || '', px * 0.5, px * 1.95, m.speed.call === '볼' ? '#7ee08a' : '#ffd84a']]) {
       ctx.font = '800 ' + size.toFixed(1) + 'px system-ui, sans-serif';
       ctx.lineWidth = size * 0.26;
       ctx.strokeText(str, x, y + dy);
@@ -652,7 +653,7 @@ function BD_drawField(ctx, c, s, m, o) {
     const moving = now - mv[n] < 120;
     m.prev[n] = [f.x, f.y];
     const pl2 = n ? ft.lineup[f.i] : ft.pitchers[s.mound[s.fldSide]];
-    figs.push({ x: f.x, y: f.y, col: ft.color, cap: ft.color2, fld: n > 0, pants: BD_pants(s, s.fldSide), run: moving ? (now / 380) % 1 : null, num: pl2 && pl2.number, label: o.user && s.userFields && pl && (b.mode === 'held' ? b.holder : pl.sel) === n && pl2 ? pl2.number : null });
+    figs.push({ x: f.x, y: f.y, col: ft.color, cap: ft.color2, fld: n > 0, pants: BD_pants(s, s.fldSide), run: moving ? (now / 380) % 1 : null, num: pl2 && pl2.number, label: o.user && s.userFields && pl && (b.mode === 'held' ? b.holder : pl.sel) === n ? BD_POS[n] : null });
   });
   for (const r of s.runners) if (!r.out && !r.scored) figs.push({ x: r.x, y: r.y, col: bt.color, cap: bt.color2, pants: BD_pants(s, s.batSide), run: r.p !== r.target ? (r.p * 9) % 1 : null, num: bt.lineup[r.i].number, label: o.user && s.userBats && pl ? (r.from ? r.from + '루' : '타자') : null });
   figs.sort((a, z) => z.y - a.y);
@@ -777,6 +778,8 @@ function BD_event(m, e, s, now) {
   if ((e.type === 'contact' || e.type === 'miss') && s.userBats && e.err != null) m.fb = { at: now, hit: e.type === 'contact', ms: Math.round((e.err * BBRules.FLIGHT_SLOW) / 5) * 5, ex: e.ex, ey: e.ey, time: e.time, spot: e.spot, kmh: Math.round(e.ev * 3.6), la: Math.round(e.la), ball: !!(s.pitch || m.live) && !(s.pitch || m.live).strike, lefty: s.teams[s.batSide].lineup[s.batter].bats === 'L' };
   if (e.type === 'windup') m.swingAt = null;
   else if (e.type === 'swing') m.swingAt = now;
-  else if (e.type === 'pitch') { m.hrCam = null; m.live = s.pitch; m.mark = null; m.speed = { kmh: e.kmh, type: e.pitch, at: now }; if (s.userBats) m.tips = (m.tips || 0) + 1; }
+  else if (e.type === 'pitch') { m.hrCam = null; m.live = s.pitch; m.mark = null; m.speed = null; m.thrown = { kmh: e.kmh, type: e.pitch }; if (s.userBats) m.tips = (m.tips || 0) + 1; }
   else if ((e.type === 'ball' || e.type === 'strike' || e.type === 'foul') && m.live) m.mark = { px: m.live.px, py: m.live.py, strike: e.type !== 'ball', at: now };
+  // how fast and what it was come up once the pitch is over, with the call: not while it is still on its way
+  if ((e.type === 'ball' || e.type === 'strike' || e.type === 'contact') && m.thrown) { m.speed = { ...m.thrown, at: now, call: e.type === 'ball' ? '볼' : e.type === 'strike' ? '스트라이크' : '' }; m.thrown = null; }
 }

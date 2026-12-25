@@ -7,7 +7,9 @@
 //       auto: the AI also plays the user's side.
 //   step(state, input, dtMs)   advances by whole ticks (dt is accumulated, at most 1000 ms per call; call it in a
 //                              loop to fast-forward, a whole game is a few tens of ms)
-//   setControl(state, 'auto' | 'manual')   who plays the user's side from now on; safe between any two steps.
+//   setControl(state, 'auto' | 'manual', only)   who plays the user's side from now on; safe between any two steps.
+//     only (optional): null both halves by hand, 'bat' only the batting (the computer pitches and fields for him),
+//     'pitch' only the pitching (the computer bats for him and fields behind him). Also create({ only }).
 //       Three ways to play a game: sim = 'auto' all the way, direct = 'manual', intervene = 'auto' until a 'key'
 //       event, then 'manual' for as long as the user likes. state.fast = true (writable) skips the pauses
 //       between pitches and plays while nobody is watching.
@@ -32,7 +34,7 @@
 //     batCommand(state, { swingTick, x, y } | { bunt: true } | null) -> bool   bunt, or swing at tick pitch.t0 + swingTick (>= 1; the ball
 //         crosses the plate at pitch.t1) with the aim point x, y; null or swingTick null = take the pitch.
 //         The batter's client can play the flight on a restore(snapshot(state)) copy to find its swing.
-//     stealCommand(state, true | 1 | 2) -> bool   while state.wait is 'pitch'
+//     stealCommand(state, true | 1 | 2 | 3) -> bool   while state.wait is 'pitch' (3: the runner on third goes home)
 //     changePitcher(state, playerId)   for the side in the field, while state.wait is 'pitch'
 //   substitute(state, side, slot, benchPlayerId) -> bool   a player from team.bench takes lineup[slot] and its position
 //       (pinch hitter, pinch runner, fresh glove); between pitches only. PvP: command kind 'swap', while state.wait is 'pitch'.
@@ -64,7 +66,7 @@
 //     throw    1 | 2 | 3 | 4 (home): fielding, the fielder holding the ball throws to that base
 //     run      'go' | 'back': baserunning, every runner advances one base / returns to the previous one
 //     go, back a runner's `from` (0 batter, 1..3): the same for one runner
-//     steal    true (lead runner) | 1 | 2 (runner on that base): phase 'pitch' before the windup
+//     steal    true (lead runner of first and second) | 1 | 2 | 3 (runner on that base; 3 is a steal of home): phase 'pitch' before the windup
 //   Who does what: state.userBats / state.userFields say whether the user controls offence / defence in this
 //   half inning. With assist.field the fielder runs to the ball alone and the AI throws if the user has not
 //   chosen within state.prompt.until. With assist.run the engine runs the bases (steals stay manual).
@@ -142,9 +144,9 @@
   // A swing takes SWING_T ticks from the press to the bat meeting the ball, and they meet CONTACT_Y in front of the plate's back
   // point. pitch.tc is the moment the ball is there, and the right moment to press is pitch.tp = tc - SWING_T (neither is whole).
   const BAT_AIM = 7, FLIGHT_SLOW = 1.6, BRK_VIS = 3, BUNT_R = 0.95, SWING_T = 4;
-  const AIM_SPD = 3, GAUGE_STEP = 0.04, SWEET = 0.75, AI_PITCH = 50, WINDUP = 30, LATE = 4;
+  const AIM_SPD = 3, GAUGE_STEP = 0.04, SWEET = 0.75, AI_PITCH = 50, PREP = 90, PREP_1 = 150, HOME_AT = 3.96, WINDUP = 30, LATE = 4;
   const XFER = 32, XFER_OF = 50, POP = 12, POP_VAR = 10, WAIT_TICKS = 1500, PROMPT = 35, STILL = 40, PLAY_CAP = 1500, BOX_WAIT = 12, START = 3, LEAD = 0.12;
-  const DEAD_PA = 60, DEAD_FOUL = 25, THR_AVG = 32, RUN_MARGIN = 0.05, TAG_R = 1.2, FOUL_Q = 0.45;
+  const DEAD_PA = 60, DEAD_FOUL = 25, THR_AVG = 32, RUN_MARGIN = 0.05, TAG_R = 1.2, TAG_T = 4, FOUL_Q = 0.45;
   const EV_LAND = 1, EV_OVER = 2, EV_WALL = 3;
   const CMDS = ['press', 'pitch', 'relief', 'throw', 'run', 'go', 'back', 'steal', 'bunt'];
 
@@ -238,7 +240,7 @@
     const own = t => ({ ...t, lineup: t.lineup.slice(), bench: (t.bench || []).slice() });
     const s = {
       tick: 0, acc: 0, rng: o.seed >>> 0, teams: { home: own(o.home), away: own(o.away) }, innings: o.innings || 9,
-      user: o.userSide === 'away' ? 'away' : 'home', auto: !!o.auto, fast: !!o.fast, pvp: o.mode === 'pvp', wait: null, waited: 0,
+      user: o.userSide === 'away' ? 'away' : 'home', auto: !!o.auto, only: o.only === 'bat' || o.only === 'pitch' ? o.only : null, fast: !!o.fast, pvp: o.mode === 'pvp', wait: null, waited: 0,
       assist: { field: !!(o.assist && o.assist.field), run: !!(o.assist && o.assist.run) },
       inning: 1, top: true, outs: 0, balls: 0, strikes: 0, score: { home: 0, away: 0 }, lines: { home: [], away: [] },
       order: { home: 0, away: 0 }, mound: { home: 0, away: 0 }, used: { home: [0], away: [0] }, key: null, box: { home: side(o.home), away: side(o.away) },
@@ -255,8 +257,7 @@
   function startHalf(s) {
     s.batSide = s.top ? 'away' : 'home';
     s.fldSide = other(s.batSide);
-    s.userBats = !s.auto && !s.pvp && s.batSide === s.user;
-    s.userFields = !s.auto && !s.pvp && s.fldSide === s.user;
+    roles(s);
     s.outs = 0;
     s.runners = [];
     s.lines[s.batSide].push(0);
@@ -265,11 +266,17 @@
     startPA(s);
   }
 
-  function setControl(s, mode) {
+  // Which of the user's two jobs are in his hands right now.
+  function roles(s) {
+    const mine = !s.auto && !s.pvp;
+    s.userBats = mine && s.batSide === s.user && s.only !== 'pitch';
+    s.userFields = mine && s.fldSide === s.user && s.only !== 'bat' && !(s.only === 'pitch' && s.phase === 'play');
+  }
+  function setControl(s, mode, only) {
     if (s.pvp) return s;
     s.auto = mode !== 'manual';
-    s.userBats = !s.auto && s.batSide === s.user;
-    s.userFields = !s.auto && s.fldSide === s.user;
+    if (only !== undefined) s.only = only === 'bat' || only === 'pitch' ? only : null;
+    roles(s);
     const held = s.userFields && s.phase === 'play' && s.ball.mode === 'held';
     s.prompt = held ? { kind: 'throw', until: s.assist.field ? s.tick + PROMPT : null } : null;
     return s;
@@ -347,7 +354,7 @@
     s.fielders.forEach((f, n) => { f.x = HOME_POS[n][0]; f.y = HOME_POS[n][1]; });
     Object.assign(s.ball, { mode: 'held', holder: 0, x: 0, y: RUBBER, z: 1.2, vx: 0, vy: 0, vz: 0, landed: false, roll: false, gone: false });
     // every runner stands a few steps off his base
-    for (const r of s.runners) { r.p = r.target = r.from + LEAD; r.steal = false; place(r); }
+    for (const r of s.runners) { r.p = r.target = r.from + LEAD; r.steal = false; r.h0 = null; place(r); }
     syncBases(s);
     if (s.pvp) s.wait = 'pitch';
   }
@@ -361,10 +368,14 @@
   // ---- pitching ----
   function askSteal(s, which) {
     const free = b => !s.runners.some(q => q.from === b);
-    const r = which === true ? [2, 1].map(b => s.runners.find(q => q.from === b && free(b + 1))).find(Boolean) : s.runners.find(q => q.from === which && which < 3 && free(which + 1));
+    const r = which === true ? [2, 1].map(b => s.runners.find(q => q.from === b && free(b + 1))).find(Boolean) : s.runners.find(q => q.from === which && (which === 3 || (which < 3 && free(which + 1))));
     if (r) r.steal = true;
     return !!r;
   }
+  // Ticks the computer's pitcher stands on the rubber before he starts. With the user at the plate that is the time to
+  // call a bunt or a steal: longer before the first pitch to a batter.
+  const aiWait = s => (s.fast ? 1 : s.userBats ? (s.balls + s.strikes ? PREP : PREP_1) : AI_PITCH);
+  const prepLeft = s => (s.phase === 'pitch' && s.sel && s.sel.stage === 'choose' && s.userBats && !s.pvp ? Math.max(0, s.sel.at + aiWait(s) - s.tick) * DT : 0);
   function aiPitch(s) {
     const sel = s.sel, list = pitcherOf(s).pitches, u = () => rnd(s) * 2 - 1;
     sel.type = rnd(s) < 0.5 ? list[0] : list[Math.floor(rnd(s) * list.length)];
@@ -403,6 +414,7 @@
     }
     s.pitch.strike = inZone(s.pitch, s.zone);
     pitLine(s).np++;
+    for (const r of s.runners) if (r.steal && r.from === 3) r.h0 = r.p;
     s.phase = 'flight';
     s.ball.mode = 'pitch';
     s.ball.holder = -1;
@@ -463,7 +475,9 @@
     }
     if (s.userBats && c.steal) askSteal(s, c.steal);
     if (!s.userFields) {
-      if (s.tick - sel.at >= (s.fast ? 1 : AI_PITCH)) { aiPitch(s); windup(s); }
+      // a press at the plate says the batter is ready
+      if (s.userBats && c.press) sel.at = Math.min(sel.at, s.tick - aiWait(s) + 12);
+      if (s.tick - sel.at >= aiWait(s)) { aiPitch(s); windup(s); }
       return;
     }
     if (c.relief) relieve(s);
@@ -639,7 +653,12 @@
     // the pitch is in slow motion, so the runners are too
     if (Math.floor((t - p.t0 + 1) / FLIGHT_SLOW) > Math.floor((t - p.t0) / FLIGHT_SLOW)) moveRunners(s);
     // the middle infielder breaks for the bag as soon as a runner goes
-    for (const r of s.runners) if (r.steal) moveTo(s.fielders[r.from === 1 ? 5 : 4], BASES[r.from + 1][0], BASES[r.from + 1][1]);
+    for (const r of s.runners) {
+      if (!r.steal) continue;
+      if (r.from < 3) moveTo(s.fielders[r.from === 1 ? 5 : 4], BASES[r.from + 1][0], BASES[r.from + 1][1]);
+      // a steal of home is a race with the pitch itself: he is at the plate as it gets there
+      else { r.p = Math.max(r.p, Math.min(HOME_AT, r.h0 + (HOME_AT - r.h0) * ((t - p.t0) / (p.t1 - p.t0)))); place(r); }
+    }
     if (s.userBats) {
       aimMove(s.bat, s.ax, BAT_AIM);
       if (c.bunt && !s.bat.swung) s.bat.bunt = !s.bat.bunt;
@@ -687,17 +706,22 @@
     return ev;
   }
 
+  // Force plays, as the rule book has them (5.09(b)(6)): a runner has to leave his base when the batter becomes a runner and
+  // every base behind him is taken. He is out when the ball is held on the base he is forced to before he touches it. The
+  // force is off once a runner behind him is put out (or the ball is caught), and once he has touched that base; it is on
+  // again if he then goes back off it toward the base he left. Everybody else has to be tagged, and so has he after that.
   function setForces(s) {
     let chain = !s.play.caught;
     for (let b = 0; b <= 3; b++) {
       const r = s.runners.find(q => q.from === b && !q.out);
       if (!r) { chain = false; continue; }
-      if (!r.ret) r.forceTo = chain && r.reached < b + 1 ? b + 1 : null;
+      if (!r.ret) r.forceTo = chain && r.p < b + 1 ? b + 1 : null;
     }
   }
 
   function newPlay(s, kind) {
     s.phase = 'play';
+    roles(s);
     s.play = { kind, t0: s.tick, still: 0, sel: -1, chaser: 1, tx: 0, ty: 0, eta: s.tick, fly: false, land: null, cover: [null, null, null, null, null], fair: kind !== 'hit', caught: false, fc: false, lastOut: null, outsMade: 0, runs: [], xfer: 0, runTo: 0, want: 0 };
   }
   function startPlay(s, hit) {
@@ -721,7 +745,14 @@
     s.play.xfer = s.tick + POP + Math.floor(rnd(s) * POP_VAR);
     s.play.sel = 1;
     assign(s);
-    if (s.userFields) s.prompt = { kind: 'throw', until: s.assist.field ? s.tick + PROMPT : null };
+    // home: the catcher has the pitch and the runner is on top of him. Safe or out by the runner's legs, a left-hander's
+    // back being turned to third, and luck; never better than even.
+    const h = s.runners.find(r => r.steal && r.from === 3);
+    if (h) {
+      const P = pitcherOf(s), ok = rnd(s) < clamp(0.1 + (stat(s.teams[s.batSide].lineup[h.i], 'speed') - 50) * 0.004 + (P.throws === 'L' ? 0.06 : 0), 0.05, 0.5);
+      if (ok) { h.p = h.target = h.reached = 4; h.scored = true; place(h); s.play.runs.push(h.i); } else putOut(s, h, 'tag');
+    }
+    if (s.userFields && s.runners.some(r => r.steal && live(r))) s.prompt = { kind: 'throw', until: s.assist.field ? s.tick + PROMPT : null };
   }
 
   // Who covers which base, given who is going for the ball.
@@ -798,14 +829,14 @@
     pl.lastOut = kind;
     pl.outsMade++;
     if (kind === 'force' && r.from !== 0) pl.fc = true;
-    emit(s, 'out', { kind, runner: r.i, base: kind === 'fly' ? 0 : r.forceTo != null ? r.forceTo : r.target, outs: s.outs });
+    emit(s, 'out', { kind, runner: r.i, batter: r.from === 0, base: kind === 'fly' ? 0 : r.forceTo != null ? r.forceTo : Math.round(r.target), outs: s.outs });
     setForces(s);
   }
 
   function take(s, n) {
     const pl = s.play, b = s.ball, fly = b.mode === 'hit' && !b.landed, f = s.fielders[n];
     Object.assign(b, { mode: 'held', holder: n, x: f.x, y: f.y, z: 1.2, vx: 0, vy: 0, vz: 0, landed: true, roll: false });
-    Object.assign(pl, { xfer: s.tick + (n >= 6 ? XFER_OF : XFER), runTo: 0, want: 0, sel: n });
+    Object.assign(pl, { xfer: s.tick + (n >= 6 ? XFER_OF : XFER), tagAt: s.tick + TAG_T, runTo: 0, want: 0, sel: n });
     emit(s, fly ? 'catch' : 'field', { fielder: n });
     if (fly) {
       pl.caught = true;
@@ -853,8 +884,8 @@
       const d = dist(h, BASES[base]), c = pl.cover[base];
       const tRun = d / h.spd, tThr = c == null ? Infinity : Math.max(throwTime(d, h.thr), dist(s.fielders[c], BASES[base]) / s.fielders[c].spd);
       const margin = Math.abs(base - r.p) * BASE / r.spd + r.wait * DT - Math.min(tRun, tThr);
-      // a steal is always worth a throw, anything else only when the out is there
-      if (margin < (pl.kind === 'steal' ? -0.5 : 0.06)) continue;
+      // a man stealing is always worth a throw, anything else only when the out is there
+      if (margin < (r.steal ? -0.5 : 0.06)) continue;
       const cand = { base, run: tRun <= tThr, margin };
       // lead runner first unless it is too close to call; with two out just take the surest one
       const better = !best || (s.outs < 2 && margin > 0.2 && best.margin > 0.2 ? base > best.base : margin > best.margin);
@@ -941,6 +972,8 @@
       if (r.wait > 0) { r.wait--; continue; }
       const stepLen = (r.spd * DT) / BASE, gap = r.target - r.p;
       if (Math.abs(gap) > stepLen) { r.p += Math.sign(gap) * stepLen; place(r); continue; }
+      // the man who broke for home with the pitch stops a step short until it is caught, or while it is in the air off the bat
+      if (r.target === 4 && r.h0 != null && (!s.play || (s.ball.mode === 'hit' && !s.ball.landed))) continue;
       r.p = r.target;
       place(r);
       r.reached = Math.max(r.reached, r.p);
@@ -949,12 +982,15 @@
     }
   }
 
+  // A force (and a runner who left early on a caught fly) only needs the ball on the base. A tag is on the runner himself,
+  // off his base, and the glove takes a moment to get there after the catch.
   function tagOuts(s) {
     const h = s.fielders[s.ball.holder];
+    setForces(s);
     for (const r of s.runners) {
       if (!live(r) || s.outs >= 3) continue;
       if (r.forceTo != null && dist(h, BASES[r.forceTo]) <= 1) putOut(s, r, r.ret ? 'appeal' : 'force');
-      else if (!Number.isInteger(r.p) && Math.hypot(h.x - r.x, h.y - r.y) <= TAG_R) putOut(s, r, 'tag');
+      else if (!Number.isInteger(r.p) && s.tick >= (s.play.tagAt || 0) && Math.hypot(h.x - r.x, h.y - r.y) <= TAG_R) putOut(s, r, 'tag');
     }
   }
 
@@ -1037,6 +1073,7 @@
   // ---- between plays ----
   function toDead(s, ticks) {
     s.phase = 'dead';
+    roles(s);
     s.deadUntil = s.tick + (s.fast ? 1 : ticks);
   }
   function finish(s) {
@@ -1132,7 +1169,7 @@
 
   const snapshot = s => JSON.parse(JSON.stringify(s));
 
-  const api = { FLIGHT_SLOW, DT_MS: DT * 1000, BASES, ZONE, PLATE, BALL_R, RELEASE, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, aimFor, substitute, stamina, runnerXY, fenceAt, fatigue, breakOf };
+  const api = { FLIGHT_SLOW, DT_MS: DT * 1000, BASES, ZONE, PLATE, BALL_R, RELEASE, PITCHES, POS, HOME_POS, BASE, RUBBER, FENCE_H, WAIT_TICKS, prepLeft, create, step, setControl, keyMoment: s => s.key, changePitcher, pitchCommand, batCommand, stealCommand, snapshot, restore: snapshot, summary, simulate, pitchAt, aimFor, substitute, stamina, runnerXY, fenceAt, fatigue, breakOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BBRules = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -28,7 +28,7 @@ function BM_say(G, e) {
     case 'contact': return [e.la > 28 ? '높이 뜬 타구' : e.la < 6 ? '땅볼 타구' : '잘 맞은 타구'];
     case 'catch': return ['뜬공을 잡았습니다'];
     case 'throw': return [`${BM_base(e.base)}${e.base >= 4 ? '으로' : '로'} 송구`];
-    case 'out': return [{ k: '삼진 아웃', fly: '뜬공 아웃', force: `${BM_base(e.base)} 포스 아웃`, tag: '태그 아웃', appeal: '귀루하지 못해 아웃' }[e.kind] + (e.outs >= 3 ? ', 공수 교대' : ''), e.kind === 'k' ? '삼진!' : '아웃!'];
+    case 'out': { const b = BM_base(e.base), t = { k: ['삼진 아웃', '삼진!'], fly: ['뜬공 아웃', '아웃!'], force: e.batter ? [`타자 ${b}에서 아웃`, '아웃!'] : [`${b} 포스 아웃`, '포스 아웃!'], tag: [`${b} 태그 아웃`, '태그 아웃!'], appeal: [`${b} 귀루 전에 공이 먼저, 아웃`, '아웃!'] }[e.kind]; return [t[0] + (e.outs >= 3 ? ', 공수 교대' : ''), t[1]]; }
     case 'hr': G.hrTick = e.tick; return ['홈런! 담장을 넘어갑니다', '홈런!'];
     case 'hit': {
       if (e.bases >= 4) return G.hrTick === e.tick ? null : ['그라운드 홈런!', '홈런!'];
@@ -37,7 +37,7 @@ function BM_say(G, e) {
     }
     case 'fc': return ['야수 선택으로 출루'];
     case 'run': return [`${s.teams[e.side].short} 득점 (${s.score.away} : ${s.score.home})`];
-    case 'steal': return [e.ok ? `${BM_base(e.base)} 도루 성공` : '도루 실패', e.ok ? '도루 성공!' : null];
+    case 'steal': return e.base >= 4 ? [e.ok ? '홈스틸 성공' : '홈스틸 실패', e.ok ? '홈스틸 성공!' : null] : [e.ok ? `${BM_base(e.base)} 도루 성공` : '도루 실패', e.ok ? '도루 성공!' : null];
     case 'final': return ['경기 종료'];
     default: return null;
   }
@@ -92,7 +92,7 @@ function BM_pvpStep(G, dt, now) {
   if (!real.wait) R.step(real, null, dt);
   else if (real.wait === 'pitch' && !P.pending) {
     if (P.wantSwap) { send({ kind: 'swap', data: P.wantSwap }); P.wantSwap = null; }
-    else if (!fielding) { if (G.cmd.steal) send({ kind: 'steal', data: { which: true } }); }
+    else if (!fielding) { if (G.cmd.steal) send({ kind: 'steal', data: { which: G.cmd.steal === 3 ? 3 : true } }); }
     else if (P.wantSub) { send({ kind: 'sub', data: { id: P.wantSub } }); P.wantSub = null; }
     else if (!P.sent) {
       const pit = real.teams[real.fldSide].pitchers[real.mound[real.fldSide]], pv = P.pv || (P.pv = { type: real.sel.type, x: 0, y: 0, stage: 'choose', gauge: 0, at: now });
@@ -100,7 +100,8 @@ function BM_pvpStep(G, dt, now) {
       if (pv.stage === 'choose') {
         if (G.cmd.pitch && pit.pitches.includes(G.cmd.pitch)) pv.type = G.cmd.pitch;
         if (inp.aim) { pv.x = cl(inp.aim.x); pv.y = cl(inp.aim.y); } else { pv.x = cl(pv.x + (inp.dx * 3 * dt) / 1000); pv.y = cl(pv.y + (inp.dy * 3 * dt) / 1000); }
-        if (G.cmd.press) { pv.stage = 'gauge'; pv.at = now; }
+        // the batter gets a moment to call a bunt or a steal before the pitcher can start
+        if (G.cmd.press && now - P.waitAt > 2000) { pv.stage = 'gauge'; pv.at = now; }
       } else if (pv.stage === 'gauge') {
         const ph = (((now - pv.at) / R.DT_MS) * 0.04) % 2;
         pv.gauge = ph < 1 ? ph : 2 - ph;
@@ -146,15 +147,19 @@ function BM_newGame(p) {
     G.s = BM_pvpView(G, s);
     return G;
   }
-  const mode = p.control === 'sim' || p.control === 'intervene' ? p.control : 'direct';
-  const s = BBRules.create({ home: p.home, away: p.away, innings: p.innings, userSide: p.userSide, seed: p.seed, assist: p.assist, auto: mode !== 'direct' });
+  const mode = BM_MODES.includes(p.control) ? p.control : 'direct';
+  const s = BBRules.create({ home: p.home, away: p.away, innings: p.innings, userSide: p.userSide, seed: p.seed, assist: p.assist, auto: BM_AUTO(mode), only: BM_ONLY(mode) });
   const G = { s, mode, taken: false, fastPref: mode !== 'direct', skip: false, keys: {}, stick: { dx: 0, dy: 0 }, aim: null, cmd: {}, evId: 0, msg: '', msgTick: -1, toast: null, pitchInfo: '', keyCard: null, lastRole: 'watch', hrTick: -1, model: BD_model() };
   BM_apply(G);
   return G;
 }
+// 'bat' and 'pitch': only that half is played by hand, the computer has the other one.
+const BM_MODES = ['direct', 'bat', 'pitch', 'intervene', 'sim'], BM_AUTO = m => m === 'intervene' || m === 'sim', BM_ONLY = m => (m === 'bat' || m === 'pitch' ? m : null);
+// Is the computer playing the user's side in this half?
+const BM_cpu = s => s.auto || (s.only === 'bat' ? s.fldSide === s.user : s.only === 'pitch' && s.batSide === s.user);
 // The engine's fast flag only makes sense while the computer plays the user's side.
 function BM_apply(G) {
-  G.s.fast = G.s.auto && G.fastPref;
+  G.s.fast = BM_cpu(G.s) && G.fastPref;
 }
 function BM_setMode(G, mode) {
   // handing the game to the computer starts with fast-forward on; the toggle can still turn it off
@@ -162,7 +167,7 @@ function BM_setMode(G, mode) {
   G.mode = mode;
   G.taken = false;
   G.skip = false;
-  BBRules.setControl(G.s, mode === 'direct' ? 'manual' : 'auto');
+  BBRules.setControl(G.s, BM_AUTO(mode) ? 'auto' : 'manual', BM_ONLY(mode));
   BM_apply(G);
 }
 
@@ -172,7 +177,10 @@ function BM_events(G, now) {
     if (e.id <= G.evId) continue;
     G.evId = e.id;
     BD_event(G.model, e, s, now);
-    if (e.type === 'pitch') G.pitchInfo = `${BM_PITCH[e.pitch] || e.pitch} ${e.kmh}km/h`;
+    // a new half: with only one of the two jobs in hand, the other half runs fast and a skip ends with it
+    if (e.type === 'inning' && s.only) { G.skip = false; BM_apply(G); }
+    if (e.type === 'pitch') { G.pitchInfo = ''; G.thrown = `${BM_PITCH[e.pitch] || e.pitch} ${e.kmh}km/h`; }
+    else if ((e.type === 'ball' || e.type === 'strike' || e.type === 'contact') && G.thrown) { G.pitchInfo = G.thrown; G.thrown = ''; }
     // a takeover in "intervene" lasts one plate appearance and the play that follows it
     if ((e.type === 'batter' || e.type === 'final') && G.taken) { G.taken = false; BBRules.setControl(s, 'auto'); BM_apply(G); }
     if (e.type === 'key' && G.mode === 'intervene' && !G.taken) { G.keyCard = e.code; G.skip = false; }
@@ -222,10 +230,11 @@ function BM_hud(G, now) {
     home: s.score.home, away: s.score.away, bases: s.bases.map(b => b != null), batSide: s.batSide,
     batter: `${s.batter + 1}번 ${B.name}${BM_form(B.form)}`, batLine: bl ? `${bl.ab}타수 ${bl.h}안타` : '', pitcher: P.name + BM_form(P.form),
     pitLine: pl ? `투구 ${pl.np} · 체력 ${Math.round(BBRules.stamina(s) * 100)}%` : '',
-    stage: s.sel ? s.sel.stage : '', selType: s.sel ? s.sel.type : '', pitches: P.pitches || [], auto: s.auto, fast: G.fastPref, mode: G.mode, taken: G.taken,
+    stage: s.sel ? s.sel.stage : '', selType: s.sel ? s.sel.type : '', pitches: P.pitches || [], auto: BM_cpu(s), fast: G.fastPref, mode: G.mode, taken: G.taken,
     aField: s.assist.field, aRun: s.assist.run, msg: G.msg, pitchInfo: G.pitchInfo, toast: G.toast && now < G.toast.until ? G.toast.text : '', keyCard: G.keyCard,
     runners: role === 'run' ? s.runners.filter(r => !r.out && !r.scored).map(r => r.from) : [],
-    bunt: !!(s.bat && s.bat.bunt), canSteal: role === 'bat' && choosing && !(G.pvp && !G.pvp.real.wait) && s.runners.some(r => r.from < 3 && r.from > 0 && free(r.from + 1)), stealing: s.runners.some(r => r.steal),
+    bunt: !!(s.bat && s.bat.bunt), canSteal: role === 'bat' && choosing && !(G.pvp && !G.pvp.real.wait) && s.runners.some(r => r.from < 3 && r.from > 0 && free(r.from + 1)), stealing: s.runners.some(r => r.steal && r.from < 3),
+    canHome: role === 'bat' && choosing && !(G.pvp && !G.pvp.real.wait) && s.runners.some(r => r.from === 3), homing: s.runners.some(r => r.steal && r.from === 3), prep: Math.ceil(BBRules.prepLeft(s)),
     canThrow: role === 'field' && !!s.prompt,
     relief: s.fldSide === s.user && (G.pvp ? choosing && G.pvp.real.wait === 'pitch' && !G.pvp.sent : s.phase === 'dead' || choosing) ? s.teams[s.user].pitchers.map((p, i) => ({ id: p.id, name: p.name + BM_form(p.form), i, arm: Math.round((p.fresh >= 0 ? p.fresh : 1) * 100) })).filter(p => !s.used[s.user].includes(p.i)) : null,
     // bench players may come in between pitches: for the batter, for a runner, or into the field
@@ -331,8 +340,10 @@ function BM_Controls({ G, h, touch }) {
   const stick = touch && <div style={left}><BM_Stick G={G} size={132} /></div>;
   if (h.role === 'bat') return (
     <React.Fragment>
-      {hint('Space: 스윙 · V: 번트 · R: 도루')}
+      {hint('Space: 스윙 · V: 번트 · R: 도루 · H: 홈스틸')}
       <div style={{ ...right, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
+        {h.prep > 0 && <div data-prep={h.prep} style={{ color: BM_UI.ink, background: BM_UI.pad, borderRadius: 10, padding: '6px 10px', fontFamily: BM_UI.font, fontSize: 13, fontWeight: 600 }}>투구까지 {h.prep}초 · {touch ? '스윙' : 'Space'}: 바로 진행</div>}
+        {(h.canHome || h.homing) && <BM_Btn id="steal-home" label={h.homing ? '홈스틸 준비' : '홈스틸'} disabled={h.homing} onPress={() => cmd({ steal: 3 })} />}
         {(h.canSteal || h.stealing) && <BM_Btn id="steal" label={h.stealing ? '도루 준비' : '도루'} disabled={h.stealing} onPress={() => cmd({ steal: true })} />}
         <BM_Btn id="bunt" label={h.bunt ? '번트 풀기' : '번트'} tone={h.bunt ? 'gold' : null} onPress={() => cmd({ bunt: true })} />
         <BM_Btn id="swing" label="스윙" round tone="gold" onPress={() => cmd({ press: true })} style={{ width: 104, height: 104, fontSize: 22 }} />
@@ -398,15 +409,15 @@ const BM_primary = { ...BM_plain, background: BM_UI.gold, color: '#1b2430', bord
 
 function BM_Menu({ G, h, onClose, onQuit, refresh }) {
   const [ask, setAsk] = React.useState(false), [pick, setPick] = React.useState(null);
-  const modes = [['direct', '직접 하기'], ['intervene', '승부처만 직접'], ['sim', '컴퓨터에 맡기기']];
+  const modes = [['direct', '직접 하기'], ['bat', '타자만 직접'], ['pitch', '투수만 직접'], ['intervene', '승부처만 직접'], ['sim', '컴퓨터에 맡기기']];
   return (
     <div data-bm="menu-panel" style={BM_shade}>
       <div data-bb-scroll style={{ ...BM_panel, width: 'min(420px, 100%)', maxHeight: '100%', overflowY: 'auto', touchAction: 'pan-y', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontSize: 18, fontWeight: 800 }}>경기 메뉴</div>
         {!h.pvp && (<>
         <div style={{ fontSize: 12, color: BM_UI.mute, fontWeight: 700 }}>조작</div>
-        <div style={{ display: 'flex', gap: 6 }}>
-          {modes.map(([m, t]) => <button key={m} data-bm={'mode-' + m} aria-pressed={h.mode === m} onClick={() => { BM_setMode(G, m); refresh(); }} style={{ ...(h.mode === m ? BM_primary : BM_plain), flex: 1, padding: '8px 4px', fontSize: 14 }}>{t}</button>)}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {modes.map(([m, t]) => <button key={m} data-bm={'mode-' + m} aria-pressed={h.mode === m} onClick={() => { BM_setMode(G, m); refresh(); }} style={{ ...(h.mode === m ? BM_primary : BM_plain), flex: '1 1 30%', padding: '8px 4px', fontSize: 14 }}>{t}</button>)}
         </div>
         <BM_Toggle id="fast" label="빠르게 넘기기" note="컴퓨터가 대신 하는 동안 쉬는 시간 없이 진행" on={h.fast} onChange={v => { G.fastPref = v; BM_apply(G); refresh(); }} />
         <BM_Toggle id="assist-field" label="수비 보조" note="야수가 알아서 공을 쫓고, 던질 곳만 고릅니다" on={h.aField} onChange={v => { G.s.assist.field = v; refresh(); }} />
@@ -552,8 +563,8 @@ function BBMatch(props) {
       // nothing moves under the menu, a key-moment card, the final screen or a hidden tab
       if (G.pvp) { if (G.pvp.real.phase !== 'final') BM_pvpStep(G, dt, now); }
       else if (!menuRef.current && !G.keyCard && !document.hidden && s.phase !== 'final') {
-        if (s.auto && s.fast) {
-          for (let n = G.skip ? 400000 : BM_FAST_TICKS; n > 0 && s.phase !== 'final' && !G.keyCard && s.auto; n--) { BBRules.step(s, null, BBRules.DT_MS); BM_events(G, now); }
+        if (BM_cpu(s) && s.fast) {
+          for (let n = G.skip ? 400000 : BM_FAST_TICKS; n > 0 && s.phase !== 'final' && !G.keyCard && BM_cpu(s); n--) { BBRules.step(s, null, BBRules.DT_MS); BM_events(G, now); }
         } else {
           BBRules.step(s, BM_input(G), dt);
           G.cmd = {};
@@ -584,6 +595,7 @@ function BBMatch(props) {
       else if (e.code === 'KeyF') G.cmd.run = 'go';
       else if (e.code === 'KeyB') G.cmd.run = 'back';
       else if (e.code === 'KeyR') G.cmd.steal = true;
+      else if (e.code === 'KeyH') G.cmd.steal = 3;
       else if (e.code === 'KeyV') { if (!e.repeat) G.cmd.bunt = true; }
       else return;
       e.preventDefault();
@@ -637,7 +649,7 @@ function BBMatch(props) {
       {!h.final && !menu && !h.keyCard && (h.auto ? (
         <div style={{ ...wide, bottom: 'calc(12px + env(safe-area-inset-bottom))', gap: 8, flexWrap: 'wrap', pointerEvents: 'auto', padding: '0 10px' }}>
           <BM_Btn id="fast-toggle" label={h.fast ? '빠르게: 켬' : '빠르게: 끔'} onPress={() => { G.fastPref = !G.fastPref; BM_apply(G); }} />
-          {h.fast && <BM_Btn id="skip" label={h.mode === 'intervene' ? '다음 승부처까지' : '끝까지 넘기기'} onPress={() => { G.skip = true; }} />}
+          {h.fast && <BM_Btn id="skip" label={h.mode === 'intervene' ? '다음 승부처까지' : h.mode === 'sim' ? '끝까지 넘기기' : '이번 공수 넘기기'} onPress={() => { G.skip = true; }} />}
           <BM_Btn id="take" label="직접 하기" tone="gold" onPress={() => BM_setMode(G, 'direct')} />
         </div>
       ) : <BM_Controls G={G} h={h} touch={touch} />)}
