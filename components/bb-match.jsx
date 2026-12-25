@@ -179,6 +179,7 @@ function BM_events(G, now) {
     BD_event(G.model, e, s, now);
     // a new half: with only one of the two jobs in hand, the other half runs fast and a skip ends with it
     if (e.type === 'inning' && s.only) { G.skip = false; BM_apply(G); }
+    if (e.type === 'batter') G.cardAt = now;
     if (e.type === 'pitch') { G.pitchInfo = ''; G.thrown = `${BM_PITCH[e.pitch] || e.pitch} ${e.kmh}km/h`; }
     else if ((e.type === 'ball' || e.type === 'strike' || e.type === 'contact') && G.thrown) { G.pitchInfo = G.thrown; G.thrown = ''; }
     // a takeover in "intervene" lasts one plate appearance and the play that follows it
@@ -217,6 +218,20 @@ function BM_input(G) {
 }
 
 // how a player is today (condition and tiredness together), as a mark after the name
+// The card shown before the first pitch to a batter: who is up and who is throwing, each with his season and his ratings.
+const BM_ARM = ['오버핸드', '사이드암', '언더핸드', '하이킥'];
+function BM_who(p, pit, order) {
+  const l = p.line, v = k => Math.round(+p[k] || 0);
+  return pit ? {
+    name: p.name + BM_form(p.form), sub: `${p.throws === 'L' ? '좌투' : '우투'} · ${BM_ARM[p.pitchForm] || BM_ARM[0]}`,
+    line: !l ? '' : l.outs ? `평균자책점 ${((l.ra * 27) / l.outs).toFixed(2)} · ${Math.floor(l.outs / 3)}${l.outs % 3 ? ' ' + (l.outs % 3) + '/3' : ''}이닝 · 탈삼진 ${l.so}` : '이번 시즌 첫 등판',
+    stats: `구속 ${v('velo')} · 제구 ${v('control')} · 구위 ${v('stuff')}`, more: (p.pitches || []).map(t => BM_PITCH[t] || t).join(' · '),
+  } : {
+    name: `${order}번 ${p.name}${BM_form(p.form)}`, sub: `${p.bats === 'L' ? '좌타' : '우타'}${BM_POS[p.pos] ? ' · ' + BM_POS[p.pos] : ''}`,
+    line: !l ? '' : l.ab ? `타율 ${(l.h / l.ab).toFixed(3).replace(/^0/, '')} · ${l.hr}홈런 · ${l.rbi}타점 · ${l.sb}도루` : '이번 시즌 첫 타석',
+    stats: `컨택 ${v('contact')} · 파워 ${v('power')} · 선구안 ${v('eye')} · 주루 ${v('speed')}`, more: '',
+  };
+}
 const BM_form = f => (!(f > 0) ? '' : f >= 1.08 ? ' ▲▲' : f >= 1.03 ? ' ▲' : f <= 0.92 ? ' ▼▼' : f <= 0.97 ? ' ▼' : '');
 const BM_POS = { C: '포수', '1B': '1루수', '2B': '2루수', '3B': '3루수', SS: '유격수', LF: '좌익수', CF: '중견수', RF: '우익수', DH: '지명타자' };
 // Everything the DOM shows; compared as a string so React re-renders only when something changed.
@@ -236,6 +251,7 @@ function BM_hud(G, now) {
     bunt: !!(s.bat && s.bat.bunt), canSteal: role === 'bat' && choosing && !(G.pvp && !G.pvp.real.wait) && s.runners.some(r => r.from < 3 && r.from > 0 && free(r.from + 1)), stealing: s.runners.some(r => r.steal && r.from < 3),
     canHome: role === 'bat' && choosing && !(G.pvp && !G.pvp.real.wait) && s.runners.some(r => r.from === 3), homing: s.runners.some(r => r.steal && r.from === 3), prep: Math.ceil(BBRules.prepLeft(s)),
     canThrow: role === 'field' && !!s.prompt,
+    card: (role === 'bat' || role === 'pitch') && choosing && s.balls + s.strikes === 0 && !s.fast && now - (G.cardAt || 0) < 5000 ? { mine: role, bat: BM_who(B, false, s.batter + 1), pit: BM_who(P, true) } : null,
     relief: s.fldSide === s.user && (G.pvp ? choosing && G.pvp.real.wait === 'pitch' && !G.pvp.sent : s.phase === 'dead' || choosing) ? s.teams[s.user].pitchers.map((p, i) => ({ id: p.id, name: p.name + BM_form(p.form), i, arm: Math.round((p.fresh >= 0 ? p.fresh : 1) * 100) })).filter(p => !s.used[s.user].includes(p.i)) : null,
     // bench players may come in between pitches: for the batter, for a runner, or into the field
     swap: (G.pvp ? G.pvp.real.wait === 'pitch' && !G.pvp.sent : s.phase === 'dead' || choosing) ? {
@@ -653,6 +669,18 @@ function BBMatch(props) {
           <BM_Btn id="take" label="직접 하기" tone="gold" onPress={() => BM_setMode(G, 'direct')} />
         </div>
       ) : <BM_Controls G={G} h={h} touch={touch} />)}
+      {h.card && !h.final && !menu && !h.keyCard && (
+        <div data-bm="matchup" style={{ ...wide, top: (scoreRef.current ? scoreRef.current.offsetHeight : 90) + (h.note ? 40 : 8), gap: 8, padding: '0 10px', boxSizing: 'border-box', alignItems: 'stretch' }}>
+          {[['bat', '타자'], ['pit', '투수']].map(([k, t]) => { const c = h.card[k], me = (k === 'bat') === (h.card.mine === 'bat'); return (
+            <div key={k} data-bm={'matchup-' + k} style={{ flex: '0 1 280px', minWidth: 0, padding: '8px 12px', borderRadius: 8, background: 'rgba(12,20,32,0.86)', borderTop: `3px solid ${me ? BM_UI.gold : 'rgba(255,255,255,0.28)'}`, color: BM_UI.ink, fontFamily: BM_UI.font, fontSize: 13, lineHeight: 1.45 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}><b style={{ fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</b><span style={{ color: BM_UI.mute, fontSize: 12, whiteSpace: 'nowrap' }}>{me ? '우리 ' : '상대 '}{t} · {c.sub}</span></div>
+              {c.line && <div style={{ color: BM_UI.gold, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{c.line}</div>}
+              <div style={{ fontVariantNumeric: 'tabular-nums' }}>{c.stats}</div>
+              {c.more && <div style={{ color: BM_UI.mute, fontSize: 12 }}>{c.more}</div>}
+            </div>
+          ); })}
+        </div>
+      )}
       {h.note && !h.final && <div style={{ ...wide, top: (scoreRef.current ? scoreRef.current.offsetHeight : 90) + 6 }}><span data-bm="note" style={{ padding: '4px 12px', borderRadius: 10, background: 'rgba(12,20,32,0.82)', color: BM_UI.ink, fontFamily: BM_UI.font, fontSize: 13, fontWeight: 800 }}>{h.note}</span></div>}
       {h.pvp && props.roomId && !h.final && <BM_Chat roomId={props.roomId} name={props.name} dark style={{ position: 'absolute', left: 10, top: (scoreRef.current ? scoreRef.current.offsetHeight : 90) + 40, width: 'min(300px, 62vw)' }} />}
       {h.taken && !h.final && <div style={{ ...wide, top: (scoreRef.current ? scoreRef.current.offsetHeight : 90) + 6 }}><span style={{ padding: '3px 10px', borderRadius: 10, background: 'rgba(255,216,77,0.9)', color: '#1b2430', fontFamily: BM_UI.font, fontSize: 12, fontWeight: 800 }}>승부처 직접 조작 중</span></div>}

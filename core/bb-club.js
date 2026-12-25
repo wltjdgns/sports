@@ -400,7 +400,8 @@
   // order the computer brings them in), then the other starters. Theirs: the starters take turns by game day.
   function matchTeam(club, team) {
     const mine = team.id === 'me', k = mine ? 0 : club.season.day % ROTATION;
-    const f = (p) => ({ ...p, form: formOf(club, p), fresh: mine && p.pos === 'P' ? energy(p) / 100 : 1 });
+    // line: his season so far, for the card shown as he comes up
+    const f = (p) => ({ ...p, form: formOf(club, p), fresh: mine && p.pos === 'P' ? energy(p) / 100 : 1, line: lineOf(club, p.id) });
     const rot = team.pitchers.slice(0, ROTATION), pen = team.pitchers.slice(ROTATION);
     if (mine) pen.sort((a, b) => energy(b) - energy(a));
     const arms = [rot[k], ...pen, ...rot.filter((_, i) => i !== k)].filter(Boolean);
